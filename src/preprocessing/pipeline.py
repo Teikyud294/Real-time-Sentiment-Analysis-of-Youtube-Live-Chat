@@ -1,124 +1,253 @@
 
-import csv
-import json
+from __future__ import annotations
+
 from pathlib import Path
 
-from src.preprocessing.dictionary import Dictionary
-from src.preprocessing.normalization.basic_cleaner import TextCleaner
-from src.preprocessing.normalization.spans_protector import PatternDetector
-from src.preprocessing.normalization.emoji_extractor import EmojiExtractor
-from src.preprocessing.normalization.de_elongator import TextDeElongator
-from src.preprocessing.normalization.sticky_separator import StickyTextSeparator
-from src.preprocessing.normalization.entity_resolver import EntityResolver
-from src.preprocessing.normalization.lexical_normalizer import LexicalNormalizer
-from src.preprocessing.normalization.text_restorer import TextRestorer
+from src.preprocessing.dictionary import (
+    Dictionary,
+    normalize_domain,
+)
+
+from src.preprocessing.normalization.basic_cleaner import (
+    TextCleaner,
+)
+
+from src.preprocessing.normalization.spans_protector import (
+    PatternDetector,
+    mask_spans,
+)
+
+from src.preprocessing.normalization.emoji_extractor import (
+    EmojiExtractor,
+)
+
+from src.preprocessing.normalization.entity_resolver import (
+    EntityResolver,
+)
+
+from src.preprocessing.normalization.de_elongator import (
+    TextDeElongator,
+)
+
+from src.preprocessing.normalization.sticky_separator import (
+    StickyTextSeparator,
+)
+
+from src.preprocessing.normalization.lexical_normalizer import (
+    LexicalNormalizer,
+)
+
+from src.preprocessing.normalization.text_restorer import (
+    TextRestorer,
+)
 
 
 class PreprocessingPipeline:
 
-    def __init__(self, dictionary_dir=None):
-        dictionary = Dictionary(base_dir=dictionary_dir)
-        if not dictionary.entries:
-            dictionary.load_all()
+    def __init__(
+        self,
+        dictionary_dir: str | Path | None = None,
+    ):
 
+        # Shared dictionary resources
+        self.dictionary = Dictionary(
+            directory=dictionary_dir
+        )
+
+        # Basic cleaning and structural protection
         self.cleaner = TextCleaner()
+
         self.detector = PatternDetector()
-        self.emoji = EmojiExtractor(dictionary)
-        self.de_elongator = TextDeElongator(dictionary)
-        self.separator = StickyTextSeparator(dictionary)
-        self.entity = EntityResolver(dictionary)
-        self.lexical = LexicalNormalizer(dictionary)
 
-    def clean(self, text: str, domain: str) -> str:
+        # Emoji normalization
+        self.emoji = EmojiExtractor(
+            self.dictionary.emoji_aliases,
+            self.dictionary.custom_aliases,
+        )
 
-        # STEP 1: BASIC CLEANING
+        # Domain normalization
+        self.entity = EntityResolver(
+            self.dictionary.entity_aliases
+        )
+
+        # Synchronize canonical conflicts
+        entity_blocks = self.entity.blocked_aliases
+
+        # Character recovery
+        self.de_elongator = TextDeElongator(
+            self.dictionary,
+            entity_blocks,
+        )
+
+        # Sticky text segmentation
+        self.sticky = StickyTextSeparator(
+            self.dictionary,
+            entity_blocks,
+        )
+
+        # Lexical normalization
+        self.lexical = LexicalNormalizer(
+            self.dictionary,
+            entity_blocks,
+        )
+
+        # Finalization
+        self.restorer = TextRestorer()
+
+    def process(
+        self,
+        text: str,
+        domain: str = "general",
+    ) -> str:
+
+        # Validate domain
+        domain = normalize_domain(domain)
+
+        if not isinstance(text, str):
+            raise TypeError(
+                "Message must be a string"
+            )
+
+        # Each message owns its mapping
+        mapping: dict[str, str] = {}
+
+        # =====================================
+        # PHASE 1 — BASIC CLEANING
+        # =====================================
+
         text = self.cleaner.clean(text)
-        text = self.emoji.limit_repeats(text)
 
-        # STEP 2: DETECT & MASK
-        spans = self.detector.detect(text, domain)
+        if not text:
+            return ""
 
-        for emoji in self.emoji.extract(text):
-            if not any(
-                s.start < emoji.end and emoji.start < s.end
-                for s in spans
-            ):
-                spans.append(emoji)
+        # =====================================
+        # PHASE 2 — PROTECTION
+        # =====================================
 
-        text, mapping = TextRestorer.mask(text, spans)
+        # 1. Protect structural patterns
+        result = self.detector.detect(
+            text,
+            domain,
+            include_numbers=False,
+        )
 
-        # STEP 3-6: NORMALIZATION
-        text = self.de_elongator.de_elongate(text)
-        text = self.separator.separate(text, domain)
-        text = self.entity.normalize(text, domain)
-        text = self.lexical.normalize(text, domain)
+        text = mask_spans(
+            text,
+            result.protected_spans,
+            mapping,
+        )
 
-        # STEP 7: RESTORE
-        return TextRestorer.restore(text, mapping)
+        # 2. Normalize and protect emojis
+        text = self.emoji.process(
+            text,
+            mapping,
+        )
 
+        # 3. Domain entity first pass
+        text = self.entity.resolve(
+            text,
+            domain,
+            mapping,
+        )
 
-def jsonl_to_csv(input_path, output_path, domain, message_field="message"):
-    pipeline = PreprocessingPipeline()
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+        # 4. Protect numeric structures
+        result = self.detector.detect_numbers(
+            text
+        )
 
-    with open(input_path, encoding="utf-8-sig") as source, \
-         open(output_path, "w", encoding="utf-8-sig", newline="") as target:
+        text = mask_spans(
+            text,
+            result.protected_spans,
+            mapping,
+        )
 
-        writer = csv.writer(target)
-        writer.writerow(["line", "raw_message", "clean_message"])
+        # =====================================
+        # PHASE 3 — TEXT RECOVERY
+        # =====================================
 
-        for line_number, line in enumerate(source, 1):
-            if not line.strip():
-                continue
+        # 5. Lowercase unprotected text
+        text = text.lower()
 
-            record = json.loads(line)
-            message = record.get(message_field)
+        # Protect ambiguous multiword aliases
+        text = self.lexical.protect_ambiguous(
+            text,
+            domain,
+            mapping,
+        )
 
-            if not isinstance(message, str):
-                raise ValueError(f"Line {line_number}: missing '{message_field}'")
+        before_recovery = text
 
-            writer.writerow([
-                line_number,
-                message,
-                pipeline.clean(message, domain)
-            ])
+        # 6. Character de-elongation
+        text = self.de_elongator.normalize(
+            text,
+            domain,
+        )
 
+        # 7. Sticky text segmentation
+        text = self.sticky.separate(
+            text,
+            domain,
+        )
 
-def remove_duplicates(input_path: str, output_path: str) -> None:
-    seen = set()
+        # 8. Conditional entity recovery
+        if text != before_recovery:
 
-    with open(input_path, encoding="utf-8-sig", newline="") as source, \
-         open(output_path, "w", encoding="utf-8-sig", newline="") as target:
+            text = self.entity.resolve(
+                text,
+                domain,
+                mapping,
+            )
 
-        reader = csv.DictReader(source)
-        writer = csv.writer(target)
-        writer.writerow(["clean_message"])
+        # =====================================
+        # PHASE 4 — LEXICAL NORMALIZATION
+        # =====================================
 
-        total = unique = 0
+        text = self.lexical.normalize(
+            text,
+            domain,
+        )
 
-        for row in reader:
-            total += 1
-            message = row["clean_message"].strip()
-            key = message.casefold()
+        # =====================================
+        # PHASE 5 — FINALIZATION
+        # =====================================
 
-            if not message or key in seen:
-                continue
-
-            seen.add(key)
-            writer.writerow([message])
-            unique += 1
-
-    print(f"Total: {total:,} | Unique: {unique:,} | Removed: {total - unique:,}")
+        return self.restorer.restore(
+            text,
+            mapping,
+        )
 
 
 if __name__ == "__main__":
-    jsonl_to_csv(
-        input_path="data/raw/ytb_live_chat_Esport.jsonl",
-        output_path="data/interim/esport_review.csv",
-        domain="esport"
-    )
 
-    remove_duplicates(
-        input_path="data/interim/esport_review.csv",
-        output_path="data/interim/clean_esport.csv",
-    )
+    pipeline = PreprocessingPipeline()
+
+    samples = [
+        (
+            "1S hoặcbounboun chơi GRAKK hayyyyy 😊",
+            "esports",
+        ),
+        (
+            "V.League 1 cố lên nha 3-2",
+            "football",
+        ),
+        (
+            "Sơn Tùng M-TP hát hayquá mn ơi",
+            "music",
+        ),
+        (
+            "mn ko hojc à kkkkkk 😊😊😊",
+            "general",
+        ),
+    ]
+
+    for raw, domain in samples:
+
+        cleaned = pipeline.process(
+            raw,
+            domain,
+        )
+
+        print(f"DOMAIN: {domain}")
+        print(f"RAW:    {raw}")
+        print(f"CLEAN:  {cleaned}")
+        print("-" * 60)

@@ -1,47 +1,37 @@
-from src.preprocessing.normalization.spans_protector import ProtectedSpan
+from __future__ import annotations
+from collections import Counter
+import regex
+
+from src.preprocessing.normalization.spans_protector import restore_text
 
 
 class TextRestorer:
 
-    # -------------------------------------------------- MASK
-    @staticmethod
-    def mask(text: str, spans: list[ProtectedSpan]) -> tuple[str, dict[str, str]]:
+    PUA = regex.compile(r"[\uE000-\uF8FF]")
 
-        parts = []
-        mapping = {}
-        cursor = 0
+    def restore(self, text: str, mapping: dict[str, str]) -> str:
+        # 1. Count placeholders in current text
+        actual = Counter(self.PUA.findall(text))
 
-        # Dùng ký tự Unicode Private Use làm placeholder
-        available = (
-            chr(i) for i in range(0xE000, 0xF900)
-            if chr(i) not in text
-        )
+        # 2. Validate placeholder integrity
+        expected = Counter(mapping.keys())
 
-        for span in sorted(spans, key=lambda s: s.start):
-            if span.start < cursor or span.end > len(text):
-                raise ValueError("Overlapping or invalid protected spans")
+        if actual != expected:
+            missing = expected - actual
+            unexpected = actual - expected
 
-            if text[span.start:span.end] != span.surface:
-                raise ValueError("Protected span does not match text")
+            raise ValueError(
+                "Invalid placeholder state: "
+                f"missing={dict(missing)!r}, "
+                f"unexpected={dict(unexpected)!r}"
+            )
 
-            marker = next(available)
-            mapping[marker] = span.surface
+        # 3. Restore all protected values
+        text = restore_text(text, mapping)
 
-            parts.extend((text[cursor:span.start], marker))
-            cursor = span.end
+        # 4. Check for remaining placeholders
+        if self.PUA.search(text):
+            raise ValueError("Unrestored PUA placeholder detected")
 
-        parts.append(text[cursor:])
-        return "".join(parts), mapping
-
-    
-    # -------------------------------------------------- RESTORE
-    @staticmethod
-    def restore(text: str, mapping: dict[str, str]) -> str:
-
-        if any(text.count(marker) != 1 for marker in mapping):
-            raise ValueError("Protected placeholder was modified")
-
-        return text.translate({
-            ord(marker): surface
-            for marker, surface in mapping.items()
-        })
+        # 5. Final whitespace normalization
+        return " ".join(text.split())
