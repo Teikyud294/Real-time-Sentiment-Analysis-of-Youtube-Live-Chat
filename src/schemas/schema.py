@@ -59,4 +59,8 @@ SPARK_SCHEMA = StructType([
     StructField("message", StringType(), True),
     StructField("timestamp", StringType(), True),
     StructField("collected_at", StringType(), True),
+    StructField("domain", StringType(), True),
+    StructField("run_id", StringType(), True),
+    StructField("produced_at", StringType(), True),
+    StructField("_corrupt_record", StringType(), True),
 ])

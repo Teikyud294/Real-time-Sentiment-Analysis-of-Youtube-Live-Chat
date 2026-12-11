@@ -1,0 +1,116 @@
+environment:
+  id: ENV01
+  status: infrastructure_verified
+  architecture: single_node
+  deployment: docker
+  operating_system: Windows
+
+hardware:
+  cpu: AMD Ryzen 9 8945HX
+  physical_cores: 16
+  logical_processors: 32
+  ram_gib: 16
+  gpu: NVIDIA GeForce RTX 5060 Laptop
+  vram_gib: 8
+
+virtualization:
+  backend: WSL2
+  wsl_version: "2.7.11.0"
+  kernel_version: "6.18.33.2-2"
+  docker_compose_version: "5.6.0"
+
+  configured_cpu_limit: 12
+  configured_memory_gib: 10
+  configured_swap_gib: 2
+
+  observed_cpu_count: 12
+  observed_memory_gib: 9.71
+
+kafka:
+  version: "4.3.1"
+  image: apache/kafka:latest
+  digest: "sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837"
+
+  mode: kraft
+  brokers: 1
+  controllers: 1
+
+  cpu_limit: 2
+  memory_limit_mib: 1536
+
+  jvm_initial_heap_mib: 512
+  jvm_max_heap_mib: 768
+
+  default_partitions: 4
+  replication_factor: 1
+  retention_hours: 24
+
+  topics:
+    youtube-live-chat: 4
+    youtube-live-chat-sentiment: 4
+    benchmark-partition-p1: 1
+    benchmark-partition-p2: 2
+    benchmark-partition-p4: 4
+    benchmark-partition-p8: 8
+
+postgresql:
+  version: "19.0"
+  image: postgres:latest
+  digest: "sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e"
+
+  cpu_limit: 1
+  memory_limit_mib: 1024
+
+  shared_buffers_mib: 128
+  work_mem_mib: 4
+  max_connections: 30
+
+kafka_ui:
+  image: provectuslabs/kafka-ui:latest
+  digest: "sha256:8f2ff02d64b0a7a2b71b6b3b3148b85f66d00ec20ad40c30bdcd415d46d31818"
+
+  cpu_limit: 0.5
+  memory_limit_mib: 512
+
+  development_only: true
+  enabled_during_benchmark: false
+
+host_runtime:
+  python_version: "3.11.1"
+  pyspark_version: "3.5.6"
+  java_version: "27"
+
+idle_snapshot:
+  sample_count: 1
+
+  kafka:
+    cpu_percent: 1.90
+    memory_mib: 427.7
+
+  postgres:
+    cpu_percent: 0.00
+    memory_mib: 36.89
+
+  kafka_ui:
+    cpu_percent: 0.11
+    memory_mib: 305.9
+
+  total_memory_mib: 770.49
+
+spark:
+  status: pending
+  planned_version: "3.5.6"
+  planned_java_version: "17"
+  planned_scala_version: "2.12"
+  planned_cpu_limit: 4
+  planned_memory_limit_mib: 4096
+
+monitoring:
+  prometheus: false
+  grafana: false
+  airflow: false
+
+experiment:
+  baseline_verified: false
+  partition_evaluation_required: true
+  partition_candidates: [1, 2, 4, 8]

@@ -1,0 +1,63 @@
+instrumentation:
+  mode: basic  # basic hoặc detailed
+  output_root: output/experiments
+  warmup_seconds: 2
+  measurement_seconds: 10
+  drain_timeout_seconds: 60
+  sample_interval_seconds: 1
+
+smoke:
+  experiment_name: metrics_validation_smoke
+  model_name: lr
+  target_rate_messages_per_second: 30
+  valid_messages: 300
+  invalid_messages: 3
+  duplicate_attempts: 3
+
+system_validation:
+  experiment_name: concurrent_system_validation
+  model_name: lr
+  device: cpu
+  target_rate_messages_per_second: 30
+  kafka_partitions: 4
+  spark_master: local[4]
+  spark_cpus: 4
+  spark_memory: 4g
+  spark_driver_memory: 2g
+  trigger_interval: 1 second
+  inference_batch_size: 128
+  database_batch_size: 500
+  warmup_seconds: 20
+  measurement_seconds: 60
+  drain_timeout_seconds: 120
+  readiness_timeout_seconds: 180
+  warmup_completion_timeout_seconds: 120
+  sampling_interval_seconds: 1
+  repetitions: 3
+  instrumentation_mode: basic
+  workload_seed: 20261211
+
+model_streaming_benchmark:
+  models: [lr, nb, rf, phobert, visobert]
+  device: cpu
+  target_rate_messages_per_second: 30
+  kafka_partitions: 4
+  spark_master: local[1]
+  spark_cpus: 4
+  spark_memory: 4g
+  spark_driver_memory: 2g
+  inference_threads: 1
+  trigger_interval: 1 second
+  inference_batch_size: 128
+  database_batch_size: 500
+  warmup_seconds: 30
+  measurement_seconds: 120
+  pilot_measurement_seconds: 30
+  drain_timeout_seconds: 180
+  readiness_timeout_seconds: 180
+  warmup_completion_timeout_seconds: 150
+  sampling_interval_seconds: 1
+  repetitions: 3
+  instrumentation_mode: basic
+  seed: 42
+  workload_messages: 4500

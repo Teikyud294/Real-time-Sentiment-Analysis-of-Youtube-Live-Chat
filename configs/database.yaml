@@ -1,0 +1,14 @@
+kafka:
+  bootstrap_servers: kafka:29092
+  topic: youtube-live-chat-sentiment
+  group_id: ytblc-postgres-consumer
+  poll_timeout_ms: 1000
+  batch_size: 500
+
+database:
+  host: postgres
+  port: 5432
+  name_env: POSTGRES_DB
+  user_env: POSTGRES_USER
+  password_env: POSTGRES_PASSWORD
+  schema: public
