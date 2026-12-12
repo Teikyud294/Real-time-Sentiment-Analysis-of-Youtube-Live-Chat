@@ -1,0 +1,460 @@
+{
+  "model_name": "lr",
+  "model_version": "ml09_final_lr_candidate",
+  "run_id": "ml09_final_lr_candidate",
+  "framework": "scikit-learn",
+  "artifact_format": "joblib",
+  "artifact_sha256": "c9169fbb60cf6624c38a98493507476a323fa5c2e5fcd062416d0833d5609b84",
+  "labels": {
+    "0": "Positive",
+    "1": "Negative",
+    "2": "Neutral"
+  },
+  "input_contract": {
+    "field": "clean_message",
+    "type": "str",
+    "note": "Text đã qua PreprocessingPipeline chính."
+  },
+  "output_contract": {
+    "label": "int",
+    "sentiment": "positive|negative|neutral",
+    "confidence": "float",
+    "probabilities": "mapping by sentiment"
+  },
+  "dataset_fingerprint": "6f278fa70ed2da9733a0afd287715970b20898fcb48801c2e8489599471ca2ef",
+  "split_signature": "59308a254d778c3e3d2ebaf5998bc059f31ebcdb7da2b664c96a09bffea9993e",
+  "preprocessing_version": null,
+  "feature": "hybrid",
+  "class_imbalance": "balanced",
+  "hyperparameters": {
+    "C": 2.0,
+    "class_weight": "balanced",
+    "dual": false,
+    "fit_intercept": true,
+    "intercept_scaling": 1,
+    "l1_ratio": null,
+    "max_iter": 1000,
+    "multi_class": "deprecated",
+    "n_jobs": 1,
+    "penalty": "l2",
+    "random_state": 42,
+    "solver": "lbfgs",
+    "tol": 0.0001,
+    "verbose": 0,
+    "warm_start": false
+  },
+  "feature_configuration": {
+    "word": {
+      "analyzer": "word",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "max_df": 0.98,
+      "max_features": 150000,
+      "sublinear_tf": true,
+      "lowercase": false,
+      "dtype": "float32"
+    },
+    "char": {
+      "analyzer": "char",
+      "ngram_range": [
+        2,
+        5
+      ],
+      "min_df": 2,
+      "max_df": 1.0,
+      "max_features": 150000,
+      "sublinear_tf": true,
+      "lowercase": false,
+      "dtype": "float32"
+    }
+  },
+  "validation_metrics": {
+    "accuracy": 0.962580843855867,
+    "macro_precision": 0.9235113483237689,
+    "macro_recall": 0.933897041277473,
+    "macro_f1": 0.9285420623517817,
+    "weighted_f1": 0.9627331434485363,
+    "per_class": {
+      "Positive": {
+        "precision": 0.9581120943952802,
+        "recall": 0.9502633118782914,
+        "f1-score": 0.954171562867215,
+        "support": 1709
+      },
+      "Negative": {
+        "precision": 0.8361445783132531,
+        "recall": 0.8762626262626263,
+        "f1-score": 0.8557336621454994,
+        "support": 396
+      },
+      "Neutral": {
+        "precision": 0.9762773722627737,
+        "recall": 0.9751651856915015,
+        "f1-score": 0.9757209620426308,
+        "support": 4389
+      }
+    },
+    "confusion_matrix": [
+      [
+        1624,
+        17,
+        68
+      ],
+      [
+        13,
+        347,
+        36
+      ],
+      [
+        58,
+        51,
+        4280
+      ]
+    ],
+    "normalized_confusion_matrix": [
+      [
+        0.9502633118782914,
+        0.00994733762434172,
+        0.03978935049736688
+      ],
+      [
+        0.03282828282828283,
+        0.8762626262626263,
+        0.09090909090909091
+      ],
+      [
+        0.013214855320118478,
+        0.01161995898838004,
+        0.9751651856915015
+      ]
+    ],
+    "per_domain": {
+      "esports": {
+        "macro_f1": 0.9137380157481395,
+        "accuracy": 0.960243553008596,
+        "support": 2792
+      },
+      "football": {
+        "macro_f1": 0.9387582110810607,
+        "accuracy": 0.9609872611464968,
+        "support": 1256
+      },
+      "music": {
+        "macro_f1": 0.9330034810848864,
+        "accuracy": 0.9660670482420278,
+        "support": 2446
+      }
+    }
+  },
+  "test_metrics": {
+    "accuracy": 0.9660730733804114,
+    "macro_precision": 0.9296889764355051,
+    "macro_recall": 0.9386224992158197,
+    "macro_f1": 0.9340669423541667,
+    "weighted_f1": 0.9662054035767428,
+    "per_class": {
+      "Positive": {
+        "precision": 0.9596774193548387,
+        "recall": 0.9596774193548387,
+        "f1-score": 0.9596774193548387,
+        "support": 1736
+      },
+      "Negative": {
+        "precision": 0.8489702517162472,
+        "recall": 0.8791469194312796,
+        "f1-score": 0.8637951105937136,
+        "support": 422
+      },
+      "Neutral": {
+        "precision": 0.9804192582354296,
+        "recall": 0.9770431588613406,
+        "f1-score": 0.9787282971139474,
+        "support": 4356
+      }
+    },
+    "confusion_matrix": [
+      [
+        1666,
+        16,
+        54
+      ],
+      [
+        20,
+        371,
+        31
+      ],
+      [
+        50,
+        50,
+        4256
+      ]
+    ],
+    "normalized_confusion_matrix": [
+      [
+        0.9596774193548387,
+        0.009216589861751152,
+        0.03110599078341014
+      ],
+      [
+        0.04739336492890995,
+        0.8791469194312796,
+        0.07345971563981042
+      ],
+      [
+        0.01147842056932966,
+        0.01147842056932966,
+        0.9770431588613406
+      ]
+    ],
+    "per_domain": {
+      "esports": {
+        "macro_f1": 0.929379482704546,
+        "accuracy": 0.9702251270878722,
+        "support": 2754
+      },
+      "football": {
+        "macro_f1": 0.9338919018797068,
+        "accuracy": 0.9563552833078101,
+        "support": 1306
+      },
+      "music": {
+        "macro_f1": 0.9316476184486305,
+        "accuracy": 0.9665851670741646,
+        "support": 2454
+      }
+    }
+  },
+  "python": "3.11.1",
+  "scikit_learn": "1.7.2",
+  "trained_at_utc": "2026-12-10T00:26:20.973141+00:00",
+  "model_size_bytes": 3107016,
+  "pretrained_model_or_framework_version": "1.7.2",
+  "original_training_run_id": "ml09_final_lr_candidate",
+  "original_artifact_path": "models/tfidf_lr/ml09_final_lr_candidate",
+  "artifact_filename": "model.joblib",
+  "artifact_checksums": {
+    "model.joblib": "c9169fbb60cf6624c38a98493507476a323fa5c2e5fcd062416d0833d5609b84"
+  },
+  "checksum_scheme": "SHA-256 of concatenated payload files in filename order; excludes metadata.json and requirements.txt",
+  "dependency_versions": {
+    "training_recorded": {
+      "scikit-learn": "1.7.2",
+      "joblib": "1.5.2"
+    },
+    "runtime_observed": {
+      "joblib": "1.5.2",
+      "scikit-learn": "1.7.2",
+      "threadpoolctl": "3.7.0",
+      "scipy": "1.17.1",
+      "numpy": "1.26.4",
+      "pyyaml": "6.0.3"
+    },
+    "training_versions_unverified": [
+      "numpy",
+      "scipy"
+    ],
+    "version_mismatches": {},
+    "training_python": "3.11.1",
+    "runtime_python": "3.11.1",
+    "status": "RUNTIME_VERIFIED",
+    "requirements_note": "Pins include observed local runtime versions; missing historical versions are not asserted as training versions."
+  },
+  "training_environment": {
+    "python": "3.11.1",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "scikit_learn": "1.7.2",
+    "cpu_count": 32,
+    "ram_total_bytes": 16425459712,
+    "device": "cpu"
+  },
+  "dataset_version": "v1",
+  "training_scenario": "in-domain",
+  "feature_extraction_configuration": {
+    "word": {
+      "analyzer": "word",
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 2,
+      "max_df": 0.98,
+      "max_features": 150000,
+      "sublinear_tf": true,
+      "lowercase": false,
+      "dtype": "float32"
+    },
+    "char": {
+      "analyzer": "char",
+      "ngram_range": [
+        2,
+        5
+      ],
+      "min_df": 2,
+      "max_df": 1.0,
+      "max_features": 150000,
+      "sublinear_tf": true,
+      "lowercase": false,
+      "dtype": "float32"
+    }
+  },
+  "offline_inference_metrics": [
+    {
+      "device": "cpu",
+      "batch_size": 1,
+      "sample_count": 1000,
+      "repetitions": 5,
+      "threads": 2,
+      "model_loading_seconds": 0.3569147000089288,
+      "mean_batch_seconds": 0.0013406423996610102,
+      "p50_batch_seconds": 0.0013091000000713393,
+      "p95_batch_seconds": 0.0015583150190650486,
+      "p99_batch_seconds": 0.001865018998505548,
+      "amortized_seconds_per_message": 0.0013406423996610102,
+      "throughput_messages_per_second": 745.9110649139967,
+      "model_size_bytes": 3107016,
+      "cpu_percent": 0.0,
+      "ram_rss_bytes": 264818688
+    },
+    {
+      "device": "cpu",
+      "batch_size": 32,
+      "sample_count": 1000,
+      "repetitions": 5,
+      "threads": 2,
+      "model_loading_seconds": 0.3569147000089288,
+      "mean_batch_seconds": 0.0024102318744553485,
+      "p50_batch_seconds": 0.0023863499955041334,
+      "p95_batch_seconds": 0.0028436299951863473,
+      "p99_batch_seconds": 0.003240259999001864,
+      "amortized_seconds_per_message": 7.712741998257115e-05,
+      "throughput_messages_per_second": 12965.55751801337,
+      "model_size_bytes": 3107016,
+      "cpu_percent": 100.2,
+      "ram_rss_bytes": 264847360
+    },
+    {
+      "device": "cpu",
+      "batch_size": 128,
+      "sample_count": 1000,
+      "repetitions": 5,
+      "threads": 2,
+      "model_loading_seconds": 0.3569147000089288,
+      "mean_batch_seconds": 0.005172222498367773,
+      "p50_batch_seconds": 0.005068499987828545,
+      "p95_batch_seconds": 0.005930699987220578,
+      "p99_batch_seconds": 0.005987962995131966,
+      "amortized_seconds_per_message": 4.137777998694219e-05,
+      "throughput_messages_per_second": 24167.560471237837,
+      "model_size_bytes": 3107016,
+      "cpu_percent": 92.8,
+      "ram_rss_bytes": 264855552
+    },
+    {
+      "device": "cpu",
+      "batch_size": 512,
+      "sample_count": 1000,
+      "repetitions": 5,
+      "threads": 2,
+      "model_loading_seconds": 0.3569147000089288,
+      "mean_batch_seconds": 0.01655484000511933,
+      "p50_batch_seconds": 0.016532300011022016,
+      "p95_batch_seconds": 0.01706788999872515,
+      "p99_batch_seconds": 0.017315497987729033,
+      "amortized_seconds_per_message": 3.310968001023866e-05,
+      "throughput_messages_per_second": 30202.647675566943,
+      "model_size_bytes": 3107016,
+      "cpu_percent": 99.9,
+      "ram_rss_bytes": 264876032
+    }
+  ],
+  "input_schema": {
+    "clean_message": "non-empty str",
+    "clean_messages": "list[str]; empty list returns []"
+  },
+  "output_schema": {
+    "label": "int",
+    "sentiment": "positive|negative|neutral",
+    "confidence": "float",
+    "probabilities": "mapping by sentiment"
+  },
+  "label_mapping": {
+    "0": "positive",
+    "1": "negative",
+    "2": "neutral"
+  },
+  "prediction_rule": "argmax probabilities in model class order; first maximum wins",
+  "confidence_note": "Probability of predicted label; calibration is not claimed.",
+  "preprocessing": {
+    "training_version": null,
+    "training_alignment_status": "UNVERIFIED",
+    "note": "Training dataset manifest does not identify the preprocessing version. Smoke tests establish API compatibility only.",
+    "current_fingerprint_sha256": "2331f071393f14ff49ec7852b4a9f7554cc55f77ca3775e61d1225fb78763934",
+    "current_files_sha256": {
+      "src/preprocessing/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/preprocessing/dictionary.py": "221c830ab23bffdfaa09d2d4b01185f89394cef13d7837da3a7573bb64aaea91",
+      "src/preprocessing/normalization/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "src/preprocessing/normalization/basic_cleaner.py": "aa5451e90bceb305aa4839b0808864ba652e076c8315366389074ea8ffe9c78b",
+      "src/preprocessing/normalization/de_elongator.py": "55921ba0d942d4cacacffde0f046fb75a6a4cffcee15df196c06bd705107e8a4",
+      "src/preprocessing/normalization/emoji_extractor.py": "7ce15c932c0543e9fdc6357a7a842d5635a56bf1aaf0f3b8e0152b166b515ff8",
+      "src/preprocessing/normalization/entity_resolver.py": "1da4a8698528496992338bd61fbe4c417b921f795866694e11f7282460ec31cc",
+      "src/preprocessing/normalization/lexical_normalizer.py": "67fe68081c3988ea5423fc5f8751046668ff75f1da9b225cb39815fb11c24bdb",
+      "src/preprocessing/normalization/spans_protector.py": "4801353c5bc917ea3ee796bd18db449e9f083d6fe83b3c0e32d4c0c046cdd5e9",
+      "src/preprocessing/normalization/sticky_separator.py": "e1ad0c96317f6faefe3428494ffc7700abdf589e040a6387661c80b944c4d1ce",
+      "src/preprocessing/normalization/text_restorer.py": "8a0350008666ab4f763b7104c278a65165bc832b544aaa3e081d403bc42d00ce",
+      "src/preprocessing/pipeline.py": "69daecbaa40badf18564fdcc59fd00383a93ae37e916880cdb2284ddbfa4f5e2",
+      "data/dictionaries/Emoji.csv": "855126db20b77fd7a122535811041c2a8dfa287001cbfb35499d172b9db6cf77",
+      "data/dictionaries/EngStandard.csv": "c350c188d64cb006c089e7a011eda3ae2c231d64d80605b8a33363f5161c4a14",
+      "data/dictionaries/EsportAOV.csv": "840602594752833212fa26741feac84a5c61ad3bf1cb05a2a87b918157f4fd88",
+      "data/dictionaries/FootballVN.csv": "b2d50a2bf9a94775ae2a1057a1efafa801c251baf88992726650231d1f9fc1d9",
+      "data/dictionaries/MusicEXSH.csv": "11580a05e9ad922f09a99876ee761352a7cb134b1ac69b4c20ff89042178d9f8",
+      "data/dictionaries/Teencode.csv": "98413f12731e12856f6ae5d5d5d3b0941194b7a86ba64d6f5cf57731379f83d5",
+      "data/dictionaries/VnStandard.csv": "1d802d43700c832ef9082474ac384b96b0a81e801dfe5453a692b97dcd9703e2"
+    }
+  },
+  "device_requirements": {
+    "default": "cpu",
+    "cuda_optional": false,
+    "torch_build": null,
+    "target_spark": "3.5.6",
+    "target_java": "17",
+    "target_runtime_validation": "NOT_RUN; no Docker or Spark execution in this task"
+  },
+  "model_specific_transformations": "fitted TF-IDF pipeline",
+  "selection": {
+    "metric": "validation.macro_f1",
+    "value": 0.9285420623517817,
+    "scope": "same dataset fingerprint and split; in-domain only",
+    "best_epoch": null,
+    "test_used_for_selection": false
+  },
+  "status": "READY",
+  "validation_status": "PASS",
+  "blockers": [],
+  "validation_result": {
+    "model_name": "lr",
+    "original_artifact_path": "models/tfidf_lr/ml09_final_lr_candidate",
+    "deployment_artifact_path": "models/deployment/lr",
+    "model_size_bytes": 3107016,
+    "load_status": "PASS",
+    "label_mapping_status": "PASS",
+    "checksum_status": "PASS",
+    "dependency_status": "PASS_HISTORICAL_PARTIAL",
+    "prediction_equivalence_status": "PASS",
+    "saved_evaluation_status": "PASS",
+    "single_inference_status": "PASS",
+    "batch_inference_status": "PASS",
+    "preprocessing_smoke_status": "PASS",
+    "edge_case_status": "PASS",
+    "technical_status": "PASS",
+    "overall_status": "READY",
+    "error_message": "",
+    "batch_elapsed_seconds": 0.02572140000120271,
+    "sample_count": 10,
+    "sample_ids": "[\"06bb23abea1cb5d4b084\", \"5b2782eac25f44eed14a\", \"e470569218d2a7c352c0\", \"3a4a167e905bb6a48211\", \"3c9aa78cffab5c3fe09f\", \"97975c87337508d0737e\", \"785b2709c8405470e216\", \"19f96022e14a9b7b5a30\", \"be63ba61f0bc92d380ee\", \"68fd302775a94353f893\"]",
+    "max_probability_difference": 0.0,
+    "max_saved_probability_difference": 0.0
+  }
+}

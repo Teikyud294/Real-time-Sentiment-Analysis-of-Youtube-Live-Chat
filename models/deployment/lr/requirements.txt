@@ -1,0 +1,9 @@
+# Python==3.11.1
+# Recorded training pins plus locally observed dependency closure.
+# See metadata.json for historical versions that remain unverified.
+joblib==1.5.2
+numpy==1.26.4
+pyyaml==6.0.3
+scikit-learn==1.7.2
+scipy==1.17.1
+threadpoolctl==3.7.0
