@@ -1,0 +1,22 @@
+# Baseline smoke test; dùng topic/checkpoint riêng khi chạy thử.
+kafka:
+  bootstrap_servers: kafka:29092
+  input_topic: youtube-live-chat
+  output_topic: youtube-live-chat-sentiment
+  connector: org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6
+  starting_offsets: earliest
+  fail_on_data_loss: true
+  max_offsets_per_trigger: 1000
+
+spark:
+  master: local[4]
+  driver_memory: 2g
+  trigger_interval: 1 second
+  checkpoint_location: checkpoints/spark_streaming/sentiment
+  python_worker_reuse: true
+
+inference:
+  model_name: lr
+  device: cpu
+  batch_size: 128
+  num_threads: 1

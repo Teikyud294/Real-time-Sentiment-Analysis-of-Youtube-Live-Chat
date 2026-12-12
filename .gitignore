@@ -13,3 +13,13 @@ data/raw/
 *.log
 .vscode/
 .idea/
+*.safetensors
+models/*
+!models/deployment/
+models/deployment/*
+!models/deployment/lr/
+models/deployment/lr/*
+!models/deployment/lr/model.joblib
+!models/deployment/lr/metadata.json
+!models/deployment/lr/requirements.txt
+!models/deployment/manifest.json

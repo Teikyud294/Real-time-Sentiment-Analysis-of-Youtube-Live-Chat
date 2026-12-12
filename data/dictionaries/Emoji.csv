@@ -1,7 +1,8 @@
 ﻿surface_forms,canonical,category,domains
 "["":D"", "":DD"", "":))"", ""=))"", "":)"", ""=)"", "":>"", "":>>""]",EMOTICON_LAUGHTER,emoticon,"[""GENERAL""]"
 "["":v"", "":V""]",EMOTICON_PACMAN,emoticon,"[""GENERAL""]"
-"[""TT"", ""T T"", ""T-T""]",EMOTICON_CRYING_TEXT,emoticon,"[""GENERAL""]"
+"[""TT"", ""T.T"", ""T-T""]",EMOTICON_CRYING,emoticon,"[""GENERAL""]"
+"["":("", "":(("", ""=("", ""=(("", "":<"", "":<<""]",EMOTICON_SADNESS,emoticon,"[""GENERAL""]"
 "[""😀"", ""☺️"", ""😄"", ""😃"", ""😁"", ""😊"", ""😺""]",EMOJI_SMILE,emoji,"[""GENERAL""]"
 "[""😭""]",EMOJI_CRYING_LOUD,emoji,"[""GENERAL""]"
 "[""🤣"", ""😂"", ""😆"", ""😹""]",EMOJI_LAUGHTER,emoji,"[""GENERAL""]"
@@ -367,6 +368,3 @@
 "["":face-purple-rain-drops:""]",EMOJI_RAIN,custom emoji,"[""GENERAL""]"
 "["":person-turquoise-writing-headphones:""]",EMOJI_STUDY_MUSIC,custom emoji,"[""GENERAL""]"
 "["":face-blue-smilingface-blue-smilingface-blue-smiling:""]",MALFORMED_YOUTUBE_EMOTE,custom emoji,"[""GENERAL""]"
-,,,
-,,,
-,,,

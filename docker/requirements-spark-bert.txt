@@ -1,0 +1,11 @@
+# Transformer Inference
+transformers==5.27.0
+tokenizers==0.23.3
+safetensors==0.8.0
+huggingface-hub==2.6.0
+
+# Tokenization và phân đoạn từ tiếng Việt
+sentencepiece==0.2.2
+underthesea==9.1.4
+underthesea-core==3.3.2
+python-crfsuite==0.9.12

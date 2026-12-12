@@ -1,0 +1,13 @@
+database:
+  host: postgres
+  name_env: POSTGRES_DB
+  password_env: POSTGRES_PASSWORD
+  port: 5432
+  schema: exp02a_exp02a_v1_official_r10_rep3_fabeaf6aaa51
+  user_env: POSTGRES_USER
+kafka:
+  batch_size: 500
+  bootstrap_servers: kafka:29092
+  group_id: exp02a-exp02a_v1-official-r10-rep3-db-fabeaf6aaa51
+  poll_timeout_ms: 1000
+  topic: exp02a-exp02a_v1-official-r10-rep3-output-fabeaf6aaa51

@@ -1,0 +1,53 @@
+{
+  "dataset_version": "v1",
+  "seed": 42,
+  "dataset_fingerprint": "6f278fa70ed2da9733a0afd287715970b20898fcb48801c2e8489599471ca2ef",
+  "split_fingerprint": "59308a254d778c3e3d2ebaf5998bc059f31ebcdb7da2b664c96a09bffea9993e",
+  "preprocessing_version": null,
+  "preprocessing_note": "Không xác định được phiên bản pipeline đã tạo các CSV; dữ liệu được dùng nguyên trạng.",
+  "row_count": 43301,
+  "domain_counts": {
+    "esports": 18427,
+    "music": 16332,
+    "football": 8542
+  },
+  "label_counts": {
+    "0": 11302,
+    "1": 2651,
+    "2": 29348
+  },
+  "split_counts": {
+    "train": 30293,
+    "validation": 6494,
+    "test": 6514
+  },
+  "exact_text_groups": 42421,
+  "label_conflict_groups": 0,
+  "leakage_policy": "Exact UTF-8 text SHA-256 groups are kept within a single split; no text normalization or deduplication.",
+  "cross_domain": {
+    "esports": {
+      "train": 20495,
+      "validation": 3620,
+      "test": 18427,
+      "excluded_source_duplicates": 759,
+      "test_fingerprint": "e544b7769681a00b6a404613a4fd8c840649513bda5623cacb2eaa08fb654475",
+      "split_fingerprint": "541f6001df0c7f3876f7512d737075a0ad3e5264294510fc5ebc9fd0bb7d8287"
+    },
+    "football": {
+      "train": 29070,
+      "validation": 5130,
+      "test": 8542,
+      "excluded_source_duplicates": 559,
+      "test_fingerprint": "72e2ff8c35fbe75f3f30fc29a45ee51c82976db78b02ca6f469b27659ffeb60d",
+      "split_fingerprint": "929dfc008632bc7ca9306cd2f69da8114e7872ce2273c34ebefcddae798f1793"
+    },
+    "music": {
+      "train": 22279,
+      "validation": 3932,
+      "test": 16332,
+      "excluded_source_duplicates": 758,
+      "test_fingerprint": "31ee8ab12b332118bfabc9b7e8bb0e376549454970685f1a2bf753b9c86e4ce7",
+      "split_fingerprint": "276802cf213727524ebfa8472dd84f7a121420aa419390778f0b5c4d7ff29533"
+    }
+  }
+}

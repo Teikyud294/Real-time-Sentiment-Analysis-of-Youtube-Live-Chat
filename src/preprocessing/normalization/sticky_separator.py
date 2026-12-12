@@ -1,128 +1,321 @@
-from __future__ import annotations
-from functools import lru_cache
-import unicodedata
-import re
 
-from src.preprocessing.dictionary import Dictionary
-from src.preprocessing.normalization.spans_protector import ProtectedSpan
+from __future__ import annotations
+
+from functools import lru_cache
+from collections.abc import Mapping, Iterable
+
+import regex
+
+from src.preprocessing.dictionary import (
+    Dictionary,
+    DOMAINS,
+    normalize_domain,
+    key,
+)
+
 
 class StickyTextSeparator:
 
-    TOKEN = re.compile(r"[^\s,!?;:.()\[\]{}]+", re.UNICODE)
-    DOMAINS = ("esports", "football", "music")
+    TOKEN = regex.compile(
+        r"[\p{L}\p{M}\p{N}_]+"
+        r"(?:[.\-&][\p{L}\p{M}\p{N}_]+)*"
+    )
 
-    
-    def __init__(self, dictionary: Dictionary) -> None:
-        self.vocabs = {}
-        self.lengths = {}
+    MIN_TOKEN_LENGTH = 4
+    MAX_TOKEN_LENGTH = 64
 
-        for domain in self.DOMAINS:
-            # Standard: từ phổ thông
-            vocab = { word: 0 for word in dictionary.standard if len(word) >= 2 and " " not in word}
+    SHORT_PENALTY = 1.5
+    ASCII_PENALTY = 0.5
 
-            # Teencode + từ điển domain
-            for name, bonus in (("teencode", 8), (domain, 20)):
-                for entry in dictionary.entries.get(name, ()):
+    MIN_SCORE_MARGIN = 0.5
 
-                    allowed = {"GENERAL", "ALL", domain.upper()}
+    CACHE_SIZE = 8192
 
-                    if entry.domains and not set(entry.domains) & allowed:
-                        continue
+    def __init__(
+        self,
+        dictionary: Dictionary,
+        entity_blocks: Mapping[
+            str, Iterable[str]
+        ] | None = None,
+    ):
 
-                    for surface in (*entry.surface_forms, entry.canonical):
-                        # "one star" -> "onestar"
-                        compact = "".join(surface.split())
-                        key = self._key(compact)
+        self.protected_vocab = (
+            dictionary.sticky_protected_vocab
+        )
 
-                        # Tránh alias ngắn gây tách nhầm
-                        if len(compact) < 3 and not any(c.isdigit() for c in compact):
-                            continue
+        self.domain_protected_vocab = (
+            dictionary.domain_protected_vocab
+        )
 
-                        vocab[key] = max(vocab.get(key, 0), bonus)
+        self.split_vocab = dictionary.split_vocab
 
-            self.vocabs[domain] = vocab
-            self.lengths[domain] = sorted({len(k) for k in vocab})
+        entity_blocks = entity_blocks or {}
 
-   
+        self.blocked = {}
+        self.vocabularies = {}
+        self.max_word_length = {}
 
-    # ------------------------------------------------------ CREATE KEY
+        for domain in DOMAINS:
+
+            blocked = (
+                dictionary.ambiguous_aliases[domain]
+                | frozenset(
+                    entity_blocks.get(domain, ())
+                )
+            )
+
+            self.blocked[domain] = blocked
+
+            # Exclude ambiguous entries from DP.
+            vocabulary = (
+                self.split_vocab
+                | dictionary.domain_vocab[domain]
+            ) - blocked
+
+            self.vocabularies[domain] = vocabulary
+
+            self.max_word_length[domain] = max(
+                map(len, vocabulary),
+                default=0
+            )
+
+        self.trusted_phrases = (
+            self._build_trusted_phrases(
+                dictionary.trusted_phrases
+            )
+        )
+
+        # Each instance owns its cache.
+        self._cached_split = lru_cache(
+            maxsize=self.CACHE_SIZE
+        )(self._split_token_impl)
+
     @staticmethod
-    def _key(text: str) -> str:
-        return unicodedata.normalize("NFC", text).casefold()
+    def _build_trusted_phrases(
+        phrases: Iterable[str],
+    ) -> dict[str, str]:
 
-    
-    # -------------------------------------------------- DP SEGMENTATION (ITERATIVE)
-    @lru_cache(maxsize=30000)
-    def _split_token(self, token: str, domain: str) -> str:
-        vocab = self.vocabs[domain]
-        n = len(token)
+        candidates = {}
 
-        # Giữ nguyên từ hợp lệ hoặc quá dài
-        if n < 5 or n > 64 or self._key(token) in vocab:
-            return token
+        for phrase in phrases:
 
-        lengths = self.lengths[domain]
+            parts = key(phrase).split()
 
-        # dp[i] lưu tối đa 2 cách tách tốt nhất cho đoạn từ đầu đến vị trí i: [(score, (word1, word2, ...))]
-        dp: list[list[tuple[int, tuple[str, ...]]]] = [[] for _ in range(n + 1)]
-        dp[0] = [(0, ())]
-
-        for i in range(n):
-            if not dp[i]:
+            if len(parts) < 2:
                 continue
 
-            # Chỉ giữ lại 2 nhánh điểm cao nhất tại vị trí i trước khi đi tiếp
-            if len(dp[i]) > 2:
-                dp[i].sort(key=lambda x: x[0], reverse=True)
-                dp[i] = dp[i][:2]
+            if not all(
+                part.isalpha()
+                for part in parts
+            ):
+                continue
 
-            for width in lengths:
-                j = i + width
-                if j > n:
-                    break
+            surface = "".join(parts)
 
-                part = token[i:j]
-                key = self._key(part)
-                if key not in vocab:
+            separated = " ".join(parts)
+
+            candidates.setdefault(
+                surface, set()
+            ).add(separated)
+
+        return {
+            surface: next(iter(values))
+            for surface, values
+            in candidates.items()
+            if len(values) == 1
+        }
+
+    def _word_cost(
+        self,
+        word: str,
+    ) -> float:
+
+        cost = 1.0
+
+        if len(word) <= 2:
+            cost += self.SHORT_PENALTY
+
+        if word.isascii():
+            cost += self.ASCII_PENALTY
+
+        return cost
+
+    def _segment(
+        self,
+        token: str,
+        domain: str,
+    ) -> list[tuple[float, tuple[str, ...]]]:
+
+        vocabulary = self.vocabularies[domain]
+
+        max_length = self.max_word_length[domain]
+
+        n = len(token)
+
+        dp = [
+            [] for _ in range(n + 1)
+        ]
+
+        # Base case
+        dp[n] = [(0.0, ())]
+
+        # Bottom-up Dynamic Programming
+        for i in range(n - 1, -1, -1):
+
+            candidates = []
+
+            end = min(
+                n,
+                i + max_length
+            )
+
+            for j in range(i + 1, end + 1):
+
+                word = token[i:j]
+
+                if word not in vocabulary:
                     continue
 
-                score = width * width + vocab[key]
+                if not dp[j]:
+                    continue
 
-                for prev_score, prev_parts in dp[i]:
-                    dp[j].append((prev_score + score, (*prev_parts, part)))
+                word_cost = self._word_cost(word)
 
-        # Chốt 2 phương án tốt nhất tại vị trí cuối cùng n
-        dp[n].sort(key=lambda x: x[0], reverse=True)
-        paths = dp[n][:2]
+                for next_cost, next_parts in dp[j]:
 
-        # Không có cách tách hoặc chỉ có 1 thành phần
-        if not paths or len(paths[0][1]) < 2:
+                    candidates.append((
+                        word_cost + next_cost,
+                        (word,) + next_parts
+                    ))
+
+            # Keep only two best candidates.
+            dp[i] = sorted(
+                set(candidates),
+                key=lambda item: (
+                    item[0],
+                    item[1]
+                )
+            )[:2]
+
+        return dp[0]
+
+    def _is_protected(
+        self,
+        token: str,
+        domain: str,
+    ) -> bool:
+
+        return (
+            token in self.protected_vocab
+            or token in self.domain_protected_vocab[domain]
+            or token in self.blocked[domain]
+        )
+
+    def _split_token_impl(
+        self,
+        token: str,
+        domain: str,
+    ) -> str:
+
+        lower = token.lower()
+
+        # Protect numeric, mixed and compound tokens.
+        if not lower.isalpha():
             return token
 
-        # Hai cách phân đoạn gần điểm nhau -> giữ nguyên
-        if len(paths) > 1 and paths[0][0] - paths[1][0] <= 4:
+        # Early return for valid words and aliases.
+        if self._is_protected(lower, domain):
             return token
 
-        return " ".join(paths[0][1])
+        # Limit DP workload.
+        if not (
+            self.MIN_TOKEN_LENGTH
+            <= len(lower)
+            <= self.MAX_TOKEN_LENGTH
+        ):
+            return token
 
-    
-    # ----------------------------------------------------------------------------------------------------- MAIN
-    def separate(self, text: str, domain: str, protected_spans: list[ProtectedSpan] | None = None) -> str:
+        # High-confidence phrases from dictionary.
+        trusted = self.trusted_phrases.get(lower)
 
-        domain = domain.casefold()
+        if trusted is not None:
 
-        if domain not in self.vocabs:
-            return text
+            blocked = self.blocked[domain]
 
-        protected_spans = protected_spans or []
+            if (
+                trusted not in blocked
+                and all(
+                    part not in blocked
+                    for part in trusted.split()
+                )
+            ):
+                return trusted
 
-        def replace(match: re.Match[str]) -> str:
-            L, R = match.span()
+            return token
 
-            if any(span.start < R and L < span.end for span in protected_spans):
-                return match.group()
+        # Unknown ASCII tokens are too ambiguous
+        # for automatic segmentation.
+        if lower.isascii():
+            return token
 
-            return self._split_token(match.group(), domain)
+        # Dynamic Programming
+        candidates = self._segment(
+            lower,
+            domain
+        )
 
-        
-        return self.TOKEN.sub(replace, text)
+        if not candidates:
+            return token
+
+        best_cost, best_parts = candidates[0]
+
+        if len(best_parts) < 2:
+            return token
+
+        # Reject excessive ASCII fragmentation.
+        if all(
+            part.isascii() and len(part) <= 2
+            for part in best_parts
+        ):
+            return token
+
+        # Check ambiguity between top candidates.
+        if len(candidates) > 1:
+
+            second_cost = candidates[1][0]
+
+            margin = second_cost - best_cost
+
+            if margin < self.MIN_SCORE_MARGIN:
+                return token
+
+        separated = " ".join(best_parts)
+
+        if separated in self.blocked[domain]:
+            return token
+
+        return separated
+
+    def separate(
+        self,
+        text: str,
+        domain: str = "general",
+    ) -> str:
+
+        domain = normalize_domain(domain)
+
+        return self.TOKEN.sub(
+            lambda match: self._cached_split(
+                match.group(),
+                domain
+            ),
+            text
+        )
+
+    def cache_info(self):
+
+        return self._cached_split.cache_info()
+
+    def clear_cache(self):
+
+        self._cached_split.cache_clear()

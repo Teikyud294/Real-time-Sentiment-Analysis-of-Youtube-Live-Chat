@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
@@ -379,3 +380,25 @@ def predict_spark_dataframe(
         .withColumn("model_name", F.lit(model_name))
         .drop("_sentiment_pred")
     )
+
+
+@lru_cache(maxsize=1)
+def get_predictor(
+    model_name: str,
+    device: str = "cpu",
+    batch_size: int | None = None,
+    num_threads: int | None = None,
+) -> Any:
+    """Khởi tạo và tái sử dụng model theo cấu hình trong mỗi Python worker."""
+    from src.inference.predictor import SentimentPredictor as RuntimeSentimentPredictor
+
+    predictor = RuntimeSentimentPredictor(
+        model_name=model_name,
+        device=device,
+        batch_size=batch_size,
+        num_threads=num_threads,
+    )
+    from experiments.common.run_manager import record_worker_event
+
+    record_worker_event("model_load", model_name=model_name)
+    return predictor

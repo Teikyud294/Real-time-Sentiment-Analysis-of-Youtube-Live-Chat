@@ -1,0 +1,46 @@
+dataset:
+  sources:
+    esports: data/processed/train_esports.csv
+    football: data/processed/train_football.csv
+    music: data/processed/train_music.csv
+  text_column: text
+  label_column: label
+  domain_column: domain
+  id_column: sample_id
+  labels: [0, 1, 2]
+  label_names: [Positive, Negative, Neutral]
+  version: v1
+  splits_dir: data/splits/v1
+  ratios: {train: 0.70, validation: 0.15, test: 0.15}
+  seed: 42
+features:
+  default: word
+  word: {analyzer: word, ngram_range: [1, 2], min_df: 2, max_df: 0.98, max_features: 150000, sublinear_tf: true, lowercase: false, dtype: float32}
+  char: {analyzer: char, ngram_range: [2, 5], min_df: 2, max_df: 1.0, max_features: 150000, sublinear_tf: true, lowercase: false, dtype: float32}
+models:
+  dummy: {strategy: most_frequent}
+  lr: {C: 2.0, max_iter: 1000, solver: lbfgs, class_weight: null}
+  nb: {alpha: 0.5, fit_prior: true}
+  rf: {n_estimators: 200, max_depth: null, min_samples_leaf: 1, class_weight: null, n_jobs: 2}
+search:
+  enabled: false
+  lr_C: [0.5, 1.0, 2.0, 4.0]
+  nb_alpha: [0.25, 0.5, 1.0]
+  rf_n_estimators: [100, 200]
+  word_min_df: [2, 3, 5]
+  feature_variants: [word, char, hybrid]
+imbalance:
+  strategies: [none, balanced]
+resources:
+  threads: 2
+  device: auto
+  benchmark_batch_sizes: [1, 32, 128, 512]
+  benchmark_repetitions: 5
+  benchmark_warmup: 1
+  benchmark_sample_limit: 1000
+bert:
+  visobert: {model_id: uitnlp/visobert, batch_size: 16, epochs: 3, learning_rate: 0.00002, max_length: 128, gradient_accumulation_steps: 1, patience: 2, benchmark_batch_sizes: [1, 4, 8, 16]}
+  phobert: {model_id: vinai/phobert-base, batch_size: 16, epochs: 3, learning_rate: 0.00002, max_length: 128, gradient_accumulation_steps: 1, patience: 2, benchmark_batch_sizes: [1, 4, 8, 16]}
+output:
+  root: output/training
+  models: models
