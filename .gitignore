@@ -13,3 +13,5 @@ data/raw/
 *.log
 .vscode/
 .idea/
+*.safetensors
+models/

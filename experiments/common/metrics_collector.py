@@ -34,6 +34,54 @@ def percentile(values: list[float], fraction: float) -> float | None:
     return ordered[low] + (ordered[high] - ordered[low]) * (index - low)
 
 
+def summarize_spark_batches(progress_path: Path, measurement_window: dict[str, str] | None,
+                            failed_batch_ids: set[str] | None = None) -> dict[str, Any]:
+    """Tóm tắt triggerExecution của các batch đo được trong measurement window."""
+    if not progress_path.exists() or not measurement_window:
+        return {"count": None, "boundary_count": None, "start_cohort_count": None}
+    start = datetime.fromisoformat(measurement_window["start"])
+    end = datetime.fromisoformat(measurement_window["end"])
+    failed_batch_ids = failed_batch_ids or set()
+    unique = {}
+    for line in progress_path.read_text(encoding="utf-8").splitlines():
+        event = json.loads(line)
+        if event.get("event") != "progress":
+            continue
+        progress = event.get("progress", {})
+        identity = (progress.get("id"), progress.get("runId"), progress.get("batchId"))
+        unique[identity] = progress
+    latency, sizes, started_latency, boundary = [], [], [], 0
+    for progress in unique.values():
+        size = int(progress.get("numInputRows") or 0)
+        durations = progress.get("durationMs", {})
+        trigger_ms = durations.get("triggerExecution")
+        batch_id = str(progress.get("batchId"))
+        if size <= 0 or trigger_ms is None or batch_id in failed_batch_ids:
+            continue
+        batch_start = datetime.fromisoformat(progress["timestamp"].replace("Z", "+00:00"))
+        batch_end = batch_start + timedelta(milliseconds=float(trigger_ms))
+        if start <= batch_start < end:
+            started_latency.append(float(trigger_ms))
+        if start <= batch_start and batch_end <= end:
+            latency.append(float(trigger_ms))
+            sizes.append(size)
+        elif batch_start < end and batch_end > start:
+            boundary += 1
+    result: dict[str, Any] = {"count": len(latency), "boundary_count": boundary,
+                              "start_cohort_count": len(started_latency)}
+    for name, values in (("trigger_execution_ms", latency),
+                          ("batch_size", [float(value) for value in sizes]),
+                          ("start_cohort_trigger_execution_ms", started_latency)):
+        result[name + "_mean"] = statistics.mean(values) if values else None
+        result[name + "_stddev"] = statistics.stdev(values) if len(values) > 1 else None
+        result[name + "_p50"] = percentile(values, .50)
+        result[name + "_p95"] = percentile(values, .95)
+        result[name + "_p99"] = percentile(values, .99)
+        result[name + "_min"] = min(values) if values else None
+        result[name + "_max"] = max(values) if values else None
+    return result
+
+
 def progress_offsets(path: Path) -> dict[int, int]:
     """Đọc endOffset cuối của Kafka source từ raw Spark progress."""
     positions = {}
@@ -172,6 +220,10 @@ def summarize(run_path: Path, persisted_ids: set[str] | None = None) -> dict[str
             if item.get("event") == "progress":
                 progress.append(item["progress"])
     progress = list({item["batchId"]: item for item in progress}.values())
+    failed_batch_ids = {row["batch_id"] for row in batches
+                        if row.get("kafka_write_status") == "failed"}
+    spark_batch = summarize_spark_batches(
+        progress_path, metadata.get("measurement_window"), failed_batch_ids)
     completed_batches = list({row["batch_id"]: row for row in batches
                               if row["kafka_write_status"] == "completed"}.values())
     acknowledged = {
@@ -289,8 +341,11 @@ def summarize(run_path: Path, persisted_ids: set[str] | None = None) -> dict[str
         )
         add("database_measurement_completion_rate", completed_in_window / measured_seconds
             if latency else None, "messages/second", "unique DB commits within measurement window")
+        # Chỉ nhận message được phát trong cửa sổ đo; completion có thể nằm ở drain.
         cohort_ids = {row["message_id"] for row in producer
-                      if row["status"] == "acknowledged" and row.get("phase") == "measurement"}
+                      if row["status"] == "acknowledged" and row.get("phase") == "measurement"
+                      and measurement_start <= datetime.fromisoformat(row["produced_at"])
+                      < measurement_end}
         cohort_latency = [float(row["end_to_end_latency_ms"]) for row in latency
                           if row.get("message_id") in cohort_ids and row["measurement_status"] == "valid"]
         add("measurement_latency_sample_count", len(cohort_latency), "samples")
@@ -299,6 +354,7 @@ def summarize(run_path: Path, persisted_ids: set[str] | None = None) -> dict[str
             ("p50", percentile(cohort_latency, .5)),
             ("p95", percentile(cohort_latency, .95)),
             ("p99", percentile(cohort_latency, .99)),
+            ("max", max(cohort_latency) if cohort_latency else None),
         ):
             add("measurement_latency_" + name, value, "ms",
                 "acknowledged measurement cohort, including drain completions")
@@ -327,6 +383,36 @@ def summarize(run_path: Path, persisted_ids: set[str] | None = None) -> dict[str
         if batch_durations else None, "ms", "completed batch wall durations")
     add("spark_batch_duration_p95", percentile(batch_durations, .95),
         "ms", "completed batch wall durations")
+    add("spark_trigger_execution_batch_count", spark_batch.get("count"), "batches",
+        "non-empty batches started and completed inside measurement window")
+    add("spark_trigger_execution_boundary_batch_count", spark_batch.get("boundary_count"),
+        "batches", "non-empty measurement-overlapping batches excluded from primary stats")
+    add("spark_trigger_execution_start_cohort_count", spark_batch.get("start_cohort_count"),
+        "batches", "non-empty batches started inside measurement window, including boundary batches")
+    for suffix in ("mean", "stddev", "p50", "p95", "p99", "min", "max"):
+        add("spark_trigger_execution_" + suffix,
+            spark_batch.get("trigger_execution_ms_" + suffix), "ms/batch",
+            "triggerExecution; non-empty batches fully inside measurement window")
+        add("spark_trigger_execution_start_cohort_" + suffix,
+            spark_batch.get("start_cohort_trigger_execution_ms_" + suffix), "ms/batch",
+            "batch-start cohort; includes batches completing during drain")
+        add("spark_batch_size_" + suffix, spark_batch.get("batch_size_" + suffix),
+            "messages/batch", "same fully-contained measurement batches")
+    app_batch_durations = [float(row["batch_duration_ms"]) for row in completed_batches
+                           if measurement_start and measurement_end and
+                           int(row.get("input_count") or 0) > 0 and row.get("recorded_at")
+                           and measurement_start <= datetime.fromisoformat(row["recorded_at"])
+                           < measurement_end]
+    add("application_batch_measurement_count",
+        len(app_batch_durations) if measurement_start and measurement_end else None, "batches",
+        "completed process_batch calls with non-empty input inside measurement window")
+    for suffix, value in (("mean", statistics.mean(app_batch_durations) if app_batch_durations else None),
+                          ("stddev", statistics.stdev(app_batch_durations) if len(app_batch_durations) > 1 else None),
+                          ("p50", percentile(app_batch_durations, .5)),
+                          ("p95", percentile(app_batch_durations, .95)),
+                          ("p99", percentile(app_batch_durations, .99))):
+        add("application_batch_duration_" + suffix, value, "ms/batch",
+            "batch_metrics.batch_duration_ms; non-empty completed batches in measurement window")
     add("database_transaction_duration_mean", statistics.mean(db_durations)
         if db_durations else None, "ms", "committed database transactions")
     add("database_transaction_duration_p95", percentile(db_durations, .95),

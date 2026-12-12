@@ -1,0 +1,19 @@
+inference:
+  batch_size: 128
+  device: cpu
+  model_name: lr
+  num_threads: 1
+kafka:
+  bootstrap_servers: kafka:29092
+  connector: org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6
+  fail_on_data_loss: true
+  input_topic: exp02a-exp02a_v1-official-r10-rep3-input-fabeaf6aaa51
+  max_offsets_per_trigger: 1000
+  output_topic: exp02a-exp02a_v1-official-r10-rep3-output-fabeaf6aaa51
+  starting_offsets: earliest
+spark:
+  checkpoint_location: checkpoints/spark_streaming/exp02a-exp02a_v1-official-r10-rep3-fabeaf6aaa51
+  driver_memory: 2g
+  master: local[4]
+  python_worker_reuse: true
+  trigger_interval: 1 second

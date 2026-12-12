@@ -1,4 +1,4 @@
-# Giá trị ban đầu cho smoke test, chưa chọn model triển khai cuối cùng.
+# Model LR đã được xác nhận cho deployment baseline EXP06.
 model:
   name: lr
   artifact_root: models/deployment

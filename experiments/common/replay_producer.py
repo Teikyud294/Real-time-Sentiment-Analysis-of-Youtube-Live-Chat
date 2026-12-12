@@ -70,7 +70,9 @@ def replay(messages: list[dict[str, Any]], topic: str, bootstrap: str,
             }
             try:
                 future = producer.send(
-                    topic, key=message["message_id"].encode("utf-8"),
+                    topic, key=(f"workload-{int(message['workload_index']):08d}".encode("utf-8")
+                                if "workload_index" in message else
+                                message["message_id"].encode("utf-8")),
                     value=json.dumps(message, ensure_ascii=False).encode("utf-8"),
                 )
                 ack = future.get(timeout=30)

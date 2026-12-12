@@ -185,6 +185,9 @@ def run_repetition(root: Path, profile: dict[str, Any], repetition: int,
     schema, group = f"{run_kind.replace('-', '_')}_{suffix}", f"{run_kind}-db-{suffix}"
     warmup_count = int(profile["warmup_seconds"] * profile["target_rate_messages_per_second"])
     measurement_count = int(profile["measurement_seconds"] * profile["target_rate_messages_per_second"])
+    input_partitions = int(profile["kafka_partitions"])
+    output_partitions = int(profile.get("kafka_output_partitions", input_partitions))
+    replication_factor = int(profile.get("replication_factor", 1))
     total = warmup_count + measurement_count
     selected = json.loads((root / "models/deployment/manifest.json").read_text("utf-8"))[
         "models"][model_name]
@@ -199,10 +202,17 @@ def run_repetition(root: Path, profile: dict[str, Any], repetition: int,
         "artifact_size_bytes": sum(path.stat().st_size for path in artifacts),
         "dataset_identifier": "fixed_raw_three_domain_workload",
         "workload_seed": profile["workload_seed"], "domains": ["esports", "football", "music"],
+        "workload_path": (str(workload_path.relative_to(root)).replace("\\", "/")
+                          if workload_path else None),
+        "workload_sha256": (hashlib.sha256(workload_path.read_bytes()).hexdigest()
+                            if workload_path else None),
         "target_rate_messages_per_second": profile["target_rate_messages_per_second"],
         "total_valid_messages": total, "warmup_messages": warmup_count,
         "measurement_messages": measurement_count,
         "kafka_partitions": profile["kafka_partitions"],
+        "kafka_output_partitions": output_partitions,
+        "replication_factor": replication_factor,
+        "partition_key_strategy": "workload_index_v1" if workload_path else "message_id_v1",
         "input_topic": input_topic, "output_topic": output_topic,
         "database_schema": schema, "database_group": group,
         "spark_master": profile["spark_master"],
@@ -236,11 +246,12 @@ def run_repetition(root: Path, profile: dict[str, Any], repetition: int,
                   "lag": f"metrics-lag-{suffix}"}
     status = "failed"
     try:
-        for topic in (input_topic, output_topic):
+        for topic, partitions in ((input_topic, input_partitions),
+                                  (output_topic, output_partitions)):
             command(["docker", "exec", "ytblc-kafka", "/opt/kafka/bin/kafka-topics.sh",
                      "--bootstrap-server", "localhost:9092", "--create", "--topic", topic,
-                     "--partitions", str(profile["kafka_partitions"]),
-                     "--replication-factor", "1"], root)
+                     "--partitions", str(partitions),
+                     "--replication-factor", str(replication_factor)], root)
             command(["docker", "exec", "ytblc-kafka", "/opt/kafka/bin/kafka-topics.sh",
                      "--bootstrap-server", "localhost:9092", "--describe", "--topic", topic], root)
         database = yaml.safe_load((root / "configs/database.yaml").read_text("utf-8"))
@@ -422,7 +433,8 @@ def run_repetition(root: Path, profile: dict[str, Any], repetition: int,
                 input_done = progress_offsets(run_path / "spark_progress.jsonl")
                 output_latest = kafka_latest(output_topic)
                 output_done = kafka_committed(output_topic, group)
-                if (len(input_latest) == len(output_latest) == profile["kafka_partitions"] and
+                if (len(input_latest) == input_partitions and
+                    len(output_latest) == output_partitions and
                     input_latest == input_done and output_latest == output_done):
                     drained = True
                     break

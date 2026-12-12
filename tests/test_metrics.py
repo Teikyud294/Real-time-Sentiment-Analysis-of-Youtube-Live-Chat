@@ -22,6 +22,7 @@ from test_streaming import consume_output, kafka_cli
 
 from experiments.common.metrics_collector import (
     percentile, progress_offsets, read_csv, sample_lag, summarize,
+    summarize_spark_batches,
 )
 from experiments.common.replay_producer import smoke_messages
 from experiments.common.resource_monitor import memory_mib
@@ -102,6 +103,37 @@ def test_progress_offsets(tmp_path: Path) -> None:
     assert progress_offsets(path) == {0: 11, 1: 7}
     path.write_text(path.read_text("utf-8") + '{"event": "progress"', encoding="utf-8")
     assert progress_offsets(path) == {0: 11, 1: 7}
+
+
+def test_spark_batch_latency_filters_empty_duplicate_and_boundary_batches(tmp_path: Path) -> None:
+    """Chỉ thống kê batch non-empty nằm trọn trong cửa sổ đo và bỏ event trùng."""
+    path = tmp_path / "spark_progress.jsonl"
+    window = {"start": "2026-01-01T00:00:00+00:00",
+              "end": "2026-01-01T00:00:10+00:00"}
+    def event(batch_id: int, timestamp: str, size: int, latency: int) -> dict:
+        """Tạo progress event nhỏ, đúng schema Spark Query Progress."""
+        return {"event": "progress", "progress": {
+            "id": "query-1", "runId": "run-1", "batchId": batch_id,
+            "timestamp": timestamp, "numInputRows": size,
+            "durationMs": {"triggerExecution": latency},
+        }}
+    events = [
+        event(0, "2026-01-01T00:00:00+00:00", 10, 1000),
+        event(1, "2026-01-01T00:00:03+00:00", 20, 3000),
+        event(1, "2026-01-01T00:00:03+00:00", 20, 3000),
+        event(2, "2026-01-01T00:00:04+00:00", 0, 500),
+        event(3, "2025-12-31T23:59:59+00:00", 5, 2000),
+        event(4, "2026-01-01T00:00:09+00:00", 8, 2000),
+        event(5, "2026-01-01T00:00:05+00:00", 9, 1500),
+    ]
+    path.write_text("".join(json.dumps(item) + "\n" for item in events), encoding="utf-8")
+    result = summarize_spark_batches(path, window, {"5"})
+    assert result["count"] == 2
+    assert result["boundary_count"] == 2
+    assert result["start_cohort_count"] == 3
+    assert result["trigger_execution_ms_mean"] == 2000
+    assert result["trigger_execution_ms_p50"] == 2000
+    assert result["batch_size_mean"] == 15
 
 
 def test_reconciliation_and_latency(tmp_path: Path) -> None:
@@ -191,6 +223,7 @@ def test_measurement_cohort_includes_drain_latency(tmp_path: Path) -> None:
         ("warm", "warmup", "2025-12-31T23:59:59+00:00"),
         ("a", "measurement", "2026-01-01T00:00:00+00:00"),
         ("b", "measurement", "2026-01-01T00:00:01+00:00"),
+        ("late", "measurement", "2026-01-01T00:00:02+00:00"),
     ):
         row = {"message_id": message_id, "phase": phase,
                "status": "acknowledged", "attempted_at": instant,
@@ -200,18 +233,20 @@ def test_measurement_cohort_includes_drain_latency(tmp_path: Path) -> None:
         ("warm", "2025-12-31T23:59:59.500000+00:00", 500),
         ("a", "2026-01-01T00:00:01+00:00", 1000),
         ("b", "2026-01-01T00:00:03+00:00", 2000),
+        ("late", "2026-01-01T00:00:04+00:00", 3000),
     ):
         row = {"message_id": message_id, "measurement_status": "valid",
                "db_commit_observed_at": committed,
                "end_to_end_latency_ms": latency_ms}
         append_csv(run / "latency_metrics.csv", row, list(row))
-    summary = summarize(run, {"warm", "a", "b"})
+    summary = summarize(run, {"warm", "a", "b", "late"})
     assert summary["producer_measurement_offered_rate"] == 1
     assert summary["producer_measurement_acknowledged_count"] == 2
     assert summary["producer_measurement_acknowledged_rate"] == 1
     assert summary["database_measurement_completion_rate"] == .5
     assert summary["measurement_latency_sample_count"] == 2
     assert summary["measurement_latency_p95"] == 1950
+    assert summary["measurement_latency_max"] == 2000
 
 
 def run_container(service: str, arguments: list[str], timeout: int,

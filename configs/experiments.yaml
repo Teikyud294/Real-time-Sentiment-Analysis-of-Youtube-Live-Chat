@@ -61,3 +61,58 @@ model_streaming_benchmark:
   instrumentation_mode: basic
   seed: 42
   workload_messages: 4500
+
+partition_scalability:
+  model_name: lr
+  device: cpu
+  partition_counts: [1, 2, 4, 8]
+  kafka_output_partitions: 4
+  replication_factor: 1
+  spark_master: local[4]
+  spark_cpus: 4
+  spark_memory: 4g
+  spark_driver_memory: 2g
+  inference_threads: 1
+  inference_batch_size: 128
+  trigger_interval: 1 second
+  database_batch_size: 500
+  pilot_rates: [30, 50, 100, 200, 500]
+  pilot_partitions: 4
+  pilot_measurement_seconds: 60
+  target_rate_messages_per_second: null
+  warmup_seconds: 30
+  measurement_seconds: 120
+  drain_timeout_seconds: 180
+  readiness_timeout_seconds: 180
+  warmup_completion_timeout_seconds: 150
+  sampling_interval_seconds: 1
+  repetitions: 3
+  instrumentation_mode: basic
+  seed: 42
+
+load_testing:
+  model_name: lr
+  device: cpu
+  kafka_input_partitions: 1
+  kafka_output_partitions: 4
+  replication_factor: 1
+  spark_master: local[4]
+  spark_cpus: 4
+  spark_memory: 4g
+  spark_driver_memory: 2g
+  inference_threads: 1
+  inference_batch_size: 128
+  trigger_interval: 1 second
+  database_batch_size: 500
+  pilot_rates: [10, 30, 50, 100, 200, 500, 1000]
+  conditional_rates: [2000, 5000, 10000]
+  pilot_measurement_seconds: 60
+  warmup_seconds: 30
+  measurement_seconds: 120
+  drain_timeout_seconds: 180
+  readiness_timeout_seconds: 180
+  warmup_completion_timeout_seconds: 150
+  sampling_interval_seconds: 1
+  repetitions: 3
+  instrumentation_mode: basic
+  seed: 42
