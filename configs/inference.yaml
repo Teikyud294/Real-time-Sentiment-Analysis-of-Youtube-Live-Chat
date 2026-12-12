@@ -1,0 +1,9 @@
+# Model LR đã được xác nhận cho deployment baseline EXP06.
+model:
+  name: lr
+  artifact_root: models/deployment
+
+inference:
+  device: cpu
+  batch_size: 128
+  num_threads: 1

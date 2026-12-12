@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "final_model_selected": true,
+  "selected_model": "lr",
+  "selected_training_run": "ml09_final_lr_candidate",
+  "selection_inventory": [
+    {
+      "model_name": "phobert",
+      "run_id": "bert_phobert_v1",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9335568586974473,
+      "eligible": true,
+      "source": "models/PhoBert/bert_phobert_v1"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml01_baseline_lr_word_none",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8815039678958908,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml01_baseline_lr_word_none"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml02_04_lr_lr_char_balanced",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8938056740860021,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml02_04_lr_lr_char_balanced"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml02_04_lr_lr_char_none",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8493982757508846,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml02_04_lr_lr_char_none"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml02_04_lr_lr_hybrid_balanced",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9285420623517817,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml02_04_lr_lr_hybrid_balanced"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml02_04_lr_lr_hybrid_none",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9016091167892984,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml02_04_lr_lr_hybrid_none"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml02_04_lr_lr_word_balanced",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9220529323826137,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml02_04_lr_lr_word_balanced"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml02_04_lr_lr_word_none",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8815039678958908,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml02_04_lr_lr_word_none"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml03_vocabulary_lr_lr_word_none",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8815039678958908,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml03_vocabulary_lr_lr_word_none"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml05_lr_tune_lr_C4.0",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8973654874782961,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml05_lr_tune_lr_C4.0"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml05_tuned_all_lr_word_none_lr_C4.0",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8973654874782961,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml05_tuned_all_lr_word_none_lr_C4.0"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml07_cross_lr_word_none_esports",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.8789587408604761,
+      "eligible": false,
+      "source": "models/tfidf_lr/ml07_cross_lr_word_none_esports"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml07_cross_lr_word_none_football",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.8856790417010479,
+      "eligible": false,
+      "source": "models/tfidf_lr/ml07_cross_lr_word_none_football"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml07_cross_lr_word_none_music",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.8652705827133023,
+      "eligible": false,
+      "source": "models/tfidf_lr/ml07_cross_lr_word_none_music"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "ml09_final_lr_candidate",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9285420623517817,
+      "eligible": true,
+      "source": "models/tfidf_lr/ml09_final_lr_candidate"
+    },
+    {
+      "model_name": "lr",
+      "run_id": "smoke_lr_retry",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.8815039678958908,
+      "eligible": true,
+      "source": "models/tfidf_lr/smoke_lr_retry"
+    },
+    {
+      "model_name": "nb",
+      "run_id": "ml01_baseline_nb_word_none",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.7387480921428337,
+      "eligible": true,
+      "source": "models/tfidf_nb/ml01_baseline_nb_word_none"
+    },
+    {
+      "model_name": "nb",
+      "run_id": "ml05_tuned_all_nb_word_none_nb_alpha0.25",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.7894760572569801,
+      "eligible": true,
+      "source": "models/tfidf_nb/ml05_tuned_all_nb_word_none_nb_alpha0.25"
+    },
+    {
+      "model_name": "nb",
+      "run_id": "ml07_cross_nb_word_none_esports",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.7444046939714868,
+      "eligible": false,
+      "source": "models/tfidf_nb/ml07_cross_nb_word_none_esports"
+    },
+    {
+      "model_name": "nb",
+      "run_id": "ml07_cross_nb_word_none_football",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.7236986835316411,
+      "eligible": false,
+      "source": "models/tfidf_nb/ml07_cross_nb_word_none_football"
+    },
+    {
+      "model_name": "nb",
+      "run_id": "ml07_cross_nb_word_none_music",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.7272504755093582,
+      "eligible": false,
+      "source": "models/tfidf_nb/ml07_cross_nb_word_none_music"
+    },
+    {
+      "model_name": "rf",
+      "run_id": "ml01_baseline_rf_word_none",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9338056523220182,
+      "eligible": true,
+      "source": "models/tfidf_rf/ml01_baseline_rf_word_none"
+    },
+    {
+      "model_name": "rf",
+      "run_id": "ml05_tuned_all_rf_word_none_rf_n_estimators100",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9350468147201996,
+      "eligible": true,
+      "source": "models/tfidf_rf/ml05_tuned_all_rf_word_none_rf_n_estimators100"
+    },
+    {
+      "model_name": "rf",
+      "run_id": "ml07_cross_rf_word_none_esports",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.9091832282009497,
+      "eligible": false,
+      "source": "models/tfidf_rf/ml07_cross_rf_word_none_esports"
+    },
+    {
+      "model_name": "rf",
+      "run_id": "ml07_cross_rf_word_none_football",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.9388766637153158,
+      "eligible": false,
+      "source": "models/tfidf_rf/ml07_cross_rf_word_none_football"
+    },
+    {
+      "model_name": "rf",
+      "run_id": "ml07_cross_rf_word_none_music",
+      "scenario": "cross-domain",
+      "validation_macro_f1": 0.9219758134902603,
+      "eligible": false,
+      "source": "models/tfidf_rf/ml07_cross_rf_word_none_music"
+    },
+    {
+      "model_name": "visobert",
+      "run_id": "bert_visobert_v2",
+      "scenario": "in-domain",
+      "validation_macro_f1": 0.9204777604928059,
+      "eligible": true,
+      "source": "models/VisoBert/bert_visobert_v2"
+    }
+  ],
+  "models": {
+    "lr": {
+      "path": "lr",
+      "run_id": "ml09_final_lr_candidate",
+      "status": "READY",
+      "blockers": [],
+      "validation_status": "PASS",
+      "error_message": ""
+    },
+    "nb": {
+      "path": "nb",
+      "run_id": "ml05_tuned_all_nb_word_none_nb_alpha0.25",
+      "status": "READY",
+      "blockers": [],
+      "validation_status": "PASS",
+      "error_message": ""
+    },
+    "rf": {
+      "path": "rf",
+      "run_id": "ml05_tuned_all_rf_word_none_rf_n_estimators100",
+      "status": "READY",
+      "blockers": [],
+      "validation_status": "PASS",
+      "error_message": ""
+    },
+    "visobert": {
+      "path": "visobert",
+      "run_id": "bert_visobert_v2",
+      "status": "READY",
+      "blockers": [],
+      "validation_status": "PASS",
+      "error_message": ""
+    },
+    "phobert": {
+      "path": "phobert",
+      "run_id": "bert_phobert_v1",
+      "status": "READY",
+      "blockers": [],
+      "validation_status": "PASS",
+      "error_message": ""
+    }
+  },
+  "readiness_policy": "READY requires successful offline tests, pinned and compatible runtime dependencies, and no mismatch with recorded training versions. Missing historical pins and preprocessing provenance are reported separately."
+}

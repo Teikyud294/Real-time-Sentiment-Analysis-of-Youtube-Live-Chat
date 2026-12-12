@@ -1,0 +1,19 @@
+inference:
+  batch_size: 128
+  device: cpu
+  model_name: nb
+  num_threads: 1
+kafka:
+  bootstrap_servers: kafka:29092
+  connector: org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6
+  fail_on_data_loss: true
+  input_topic: pilot-nb-input-4260c78fb084
+  max_offsets_per_trigger: 1000
+  output_topic: pilot-nb-output-4260c78fb084
+  starting_offsets: earliest
+spark:
+  checkpoint_location: checkpoints/spark_streaming/pilot-nb-4260c78fb084
+  driver_memory: 2g
+  master: local[1]
+  python_worker_reuse: true
+  trigger_interval: 1 second

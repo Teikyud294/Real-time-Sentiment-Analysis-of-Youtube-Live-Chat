@@ -1,0 +1,13 @@
+database:
+  host: postgres
+  name_env: POSTGRES_DB
+  password_env: POSTGRES_PASSWORD
+  port: 5432
+  schema: pilot-nb_4260c78fb084
+  user_env: POSTGRES_USER
+kafka:
+  batch_size: 500
+  bootstrap_servers: kafka:29092
+  group_id: pilot-nb-db-4260c78fb084
+  poll_timeout_ms: 1000
+  topic: pilot-nb-output-4260c78fb084

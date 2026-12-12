@@ -1,44 +1,26 @@
-import html
 import re
 import unicodedata
 
 
-class TextCleaner:
-    """Basic, meaning-preserving text cleaning."""
+class TextCleaner:    
     
-    INVISIBLE_CHARS = {
-        "\u200b": "",   # Zero-width space
-        "\ufeff": "",   # Byte order mark
-    }
+    WHITESPACE = re.compile(r"\s+")
+    INVISIBLE = re.compile(r"[\u200B\uFEFF]")
+    CONTROL = re.compile( r"[\x00-\x1F\x7F-\x9F]")
+    PUA = re.compile(r"[\uE000-\uF8FF]")
 
-
-    # --------------------------------------------------------- CHUẨN HÓA CHUỖI UNICODE
-    def normalize_unicode(self, text: str) -> str:
-        return unicodedata.normalize("NFC", text)
-
-
-    # --------------------------------------------------------- MÃ HÓA HTML ENTITIES
-    def decode_html(self, text: str) -> str:
-        return html.unescape(text)
-
-
-    # --------------------------------------------------------- LOẠI BỎ KÍ TỰ VÔ HÌNH
-    def remove_invisible(self, text: str) -> str:
-        for char, replacement in self.INVISIBLE_CHARS.items():
-            text = text.replace(char, replacement)
-
-        return text
-
-
-    # --------------------------------------------------------- LOẠI BỎ DẤU CÁCH VÔ NGHĨA   
-    def normalize_whitespace(self, text: str) -> str:
-        return re.sub(r"\s+", " ", text).strip()
-
-
-
+    
     def clean(self, text: str) -> str:
-        text = self.decode_html(text)
-        text = self.normalize_unicode(text)
-        text = self.remove_invisible(text)
-        text = self.normalize_whitespace(text)
-        return text
+        
+        if not text:
+            return ""
+
+        if self.PUA.search(text):
+            raise ValueError("Raw message contains reserved PUA characters")
+        
+        text = unicodedata.normalize("NFC", text)
+        text = self.CONTROL.sub(" ", text)
+        text = self.INVISIBLE.sub(" ", text)
+        text = self.WHITESPACE.sub(" ", text)
+
+        return text.strip()
