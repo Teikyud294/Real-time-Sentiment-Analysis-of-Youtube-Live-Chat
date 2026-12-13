@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import os
+import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence, TypeVar
 
 import numpy as np
 import pandas as pd
@@ -74,7 +76,7 @@ def _env_int(name: str, default: int, *, minimum: int = 1) -> int:
 class PostgresConfig:
     """Thông số kết nối PostgreSQL cho Dashboard."""
 
-    host: str = "localhost"
+    host: str = "127.0.0.1"
     port: int = 5432
     dbname: str = "ytblc"
     user: str = "ytblc"
@@ -90,7 +92,7 @@ class PostgresConfig:
             load_dotenv()
 
         return cls(
-            host=(os.getenv("POSTGRES_HOST") or "localhost").strip(),
+            host=(os.getenv("POSTGRES_HOST") or "127.0.0.1").strip(),
             port=_env_int("POSTGRES_PORT", 5432, minimum=1),
             dbname=(os.getenv("POSTGRES_DB") or "ytblc").strip(),
             user=(os.getenv("POSTGRES_USER") or "ytblc").strip(),
@@ -100,15 +102,69 @@ class PostgresConfig:
         )
 
 
-def _connect(cfg: PostgresConfig, *, timeout: int = 5) -> psycopg.Connection[Any]:
+_T = TypeVar("_T")
+_THREAD_LOCAL = threading.local()
+
+
+def _resolve_connect_host(host: str) -> str:
+    """Trên Windows, tránh 'localhost' thử IPv6 ::1 mất ~5s khi Docker chỉ bind IPv4 127.0.0.1."""
+    cleaned = (host or "").strip()
+    if sys.platform == "win32" and cleaned.lower() == "localhost":
+        return "127.0.0.1"
+    return cleaned or "127.0.0.1"
+
+
+def _connect(cfg: PostgresConfig, *, timeout: int = 3) -> psycopg.Connection[Any]:
     return psycopg.connect(
-        host=cfg.host,
+        host=_resolve_connect_host(cfg.host),
         port=cfg.port,
         dbname=cfg.dbname,
         user=cfg.user,
         password=cfg.password,
         connect_timeout=timeout,
+        autocommit=True,
     )
+
+
+def _conn_key(cfg: PostgresConfig) -> tuple[str, int, str, str, str]:
+    return (_resolve_connect_host(cfg.host), cfg.port, cfg.dbname, cfg.user, cfg.password)
+
+
+def _drop_cached_connection() -> None:
+    conn = getattr(_THREAD_LOCAL, "conn", None)
+    _THREAD_LOCAL.conn = None
+    _THREAD_LOCAL.key = None
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _get_connection(cfg: PostgresConfig, *, timeout: int = 3) -> psycopg.Connection[Any]:
+    key = _conn_key(cfg)
+    conn = getattr(_THREAD_LOCAL, "conn", None)
+    cached_key = getattr(_THREAD_LOCAL, "key", None)
+    if conn is not None and not conn.closed and cached_key == key:
+        return conn
+    _drop_cached_connection()
+    conn = _connect(cfg, timeout=timeout)
+    _THREAD_LOCAL.conn = conn
+    _THREAD_LOCAL.key = key
+    return conn
+
+
+def _run_read(cfg: PostgresConfig, fn: Callable[[psycopg.Connection[Any]], _T]) -> _T:
+    """Chạy truy vấn chỉ đọc trên kết nối tái sử dụng theo thread; tự kết nối lại 1 lần nếu rớt."""
+    for attempt in range(2):
+        conn = _get_connection(cfg, timeout=3)
+        try:
+            return fn(conn)
+        except (psycopg.OperationalError, psycopg.InterfaceError):
+            _drop_cached_connection()
+            if attempt == 1:
+                raise
+    raise RuntimeError("Unreachable")
 
 
 def _table_ident(schema: str) -> sql.Composed:
@@ -117,24 +173,26 @@ def _table_ident(schema: str) -> sql.Composed:
 
 def check_connection(cfg: PostgresConfig) -> tuple[bool, str]:
     """Kiểm tra kết nối PostgreSQL và sự tồn tại của bảng sentiment_predictions."""
-    try:
-        with _connect(cfg, timeout=5) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT to_regclass(%s) IS NOT NULL",
-                    (f"{cfg.schema}.sentiment_predictions",),
+    def _query(conn: psycopg.Connection[Any]) -> tuple[bool, str]:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT to_regclass(%s) IS NOT NULL",
+                (f"{cfg.schema}.sentiment_predictions",),
+            )
+            row = cur.fetchone()
+            has_table = bool(row and row[0])
+            if not has_table:
+                return True, (
+                    f"Đã kết nối {cfg.host}:{cfg.port}/{cfg.dbname}, "
+                    f"nhưng chưa có bảng {cfg.schema}.sentiment_predictions (chờ postgres-consumer khởi tạo)."
                 )
-                row = cur.fetchone()
-                has_table = bool(row and row[0])
-                if not has_table:
-                    return True, (
-                        f"Đã kết nối {cfg.host}:{cfg.port}/{cfg.dbname}, "
-                        f"nhưng chưa có bảng {cfg.schema}.sentiment_predictions (chờ postgres-consumer khởi tạo)."
-                    )
-                cur.execute(sql.SQL("SELECT COUNT(*) FROM {}").format(_table_ident(cfg.schema)))
-                count_row = cur.fetchone()
-                total = int(count_row[0]) if count_row else 0
-                return True, f"Kết nối OK ({cfg.host}:{cfg.port}/{cfg.dbname} · {total:,} bản ghi)"
+            cur.execute(sql.SQL("SELECT COUNT(*) FROM {}").format(_table_ident(cfg.schema)))
+            count_row = cur.fetchone()
+            total = int(count_row[0]) if count_row else 0
+            return True, f"Kết nối OK ({cfg.host}:{cfg.port}/{cfg.dbname} · {total:,} bản ghi)"
+
+    try:
+        return _run_read(cfg, _query)
     except Exception as exc:
         return False, f"Không kết nối được PostgreSQL ({cfg.host}:{cfg.port}/{cfg.dbname}): {exc}"
 
@@ -150,31 +208,31 @@ def fetch_filter_options(cfg: PostgresConfig) -> dict[str, Any]:
         "error": None,
     }
     table = _table_ident(cfg.schema)
-    try:
-        with _connect(cfg, timeout=5) as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    sql.SQL(
-                        "SELECT DISTINCT COALESCE(run_id, '') AS val FROM {} "
-                        "WHERE COALESCE(run_id, '') <> '' ORDER BY val"
-                    ).format(table)
-                )
-                run_ids = [str(r[0]) for r in cur.fetchall()]
 
-                cur.execute(
-                    sql.SQL("SELECT DISTINCT domain FROM {} ORDER BY domain").format(table)
-                )
-                domains = [str(r[0]) for r in cur.fetchall() if r[0]] or list(VALID_DOMAINS)
+    def _query(conn: psycopg.Connection[Any]) -> dict[str, Any]:
+        with conn.cursor() as cur:
+            cur.execute(
+                sql.SQL(
+                    "SELECT DISTINCT COALESCE(run_id, '') AS val FROM {} "
+                    "WHERE COALESCE(run_id, '') <> '' ORDER BY val"
+                ).format(table)
+            )
+            run_ids = [str(r[0]) for r in cur.fetchall()]
 
-                cur.execute(
-                    sql.SQL("SELECT DISTINCT video_id FROM {} ORDER BY video_id").format(table)
-                )
-                video_ids = [str(r[0]) for r in cur.fetchall() if r[0]]
+            cur.execute(
+                sql.SQL("SELECT DISTINCT domain FROM {} ORDER BY domain").format(table)
+            )
+            domains = [str(r[0]) for r in cur.fetchall() if r[0]] or list(VALID_DOMAINS)
 
-                cur.execute(
-                    sql.SQL("SELECT DISTINCT model_name FROM {} ORDER BY model_name").format(table)
-                )
-                model_names = [str(r[0]) for r in cur.fetchall() if r[0]]
+            cur.execute(
+                sql.SQL("SELECT DISTINCT video_id FROM {} ORDER BY video_id").format(table)
+            )
+            video_ids = [str(r[0]) for r in cur.fetchall() if r[0]]
+
+            cur.execute(
+                sql.SQL("SELECT DISTINCT model_name FROM {} ORDER BY model_name").format(table)
+            )
+            model_names = [str(r[0]) for r in cur.fetchall() if r[0]]
         return {
             "run_ids": run_ids,
             "domains": domains,
@@ -183,11 +241,29 @@ def fetch_filter_options(cfg: PostgresConfig) -> dict[str, Any]:
             "table_ready": True,
             "error": None,
         }
+
+    try:
+        return _run_read(cfg, _query)
     except pg_errors.UndefinedTable:
         return empty
     except Exception as exc:
         empty["error"] = str(exc)
         return empty
+
+
+def fetch_dashboard_metadata(cfg: PostgresConfig) -> tuple[bool, str, dict[str, Any]]:
+    """Kiểm tra kết nối và lấy toàn bộ tùy chọn bộ lọc trong 1 lần mở kết nối."""
+    ok, detail = check_connection(cfg)
+    if not ok:
+        return False, detail, {
+            "run_ids": [],
+            "domains": list(VALID_DOMAINS),
+            "video_ids": [],
+            "model_names": [],
+            "table_ready": False,
+            "error": detail,
+        }
+    return True, detail, fetch_filter_options(cfg)
 
 
 def _build_where_clauses(
@@ -252,9 +328,9 @@ def fetch_predictions(
     )
 
     if window_minutes is not None and window_minutes > 0:
-        # Lọc tương đối theo bản ghi mới nhất để tạm dừng replay không làm trống màn hình.
+        # Lọc tương đối theo bản ghi mới nhất (dùng index id DESC) để tạm dừng replay không làm trống màn hình.
         window_clause = sql.SQL(
-            "db_written_at >= (SELECT MAX(db_written_at) FROM {}{}) - make_interval(mins => %s)"
+            "db_written_at >= (SELECT db_written_at FROM {}{} ORDER BY id DESC LIMIT 1) - make_interval(mins => %s)"
         ).format(table, where_base)
         full_clauses = [*clauses, window_clause]
         full_params = [*params, *params, int(window_minutes)]
@@ -292,17 +368,18 @@ def fetch_predictions(
             GREATEST(0.0, EXTRACT(EPOCH FROM (db_written_at - COALESCE(produced_at, collected_at))) * 1000.0) AS e2e_latency_ms
         FROM {}
         {}
-        ORDER BY db_written_at DESC, id DESC
+        ORDER BY id DESC
         LIMIT %s
         """
     ).format(table, where_sql)
 
+    def _query(conn: psycopg.Connection[Any]) -> tuple[list[Any], list[str]]:
+        with conn.cursor() as cur:
+            cur.execute(query, (*full_params, max(1, int(limit))))
+            return cur.fetchall(), [desc[0] for desc in cur.description]
+
     try:
-        with _connect(cfg, timeout=5) as conn:
-            with conn.cursor() as cur:
-                cur.execute(query, (*full_params, max(1, int(limit))))
-                rows = cur.fetchall()
-                col_names = [desc[0] for desc in cur.description]
+        rows, col_names = _run_read(cfg, _query)
     except pg_errors.UndefinedTable:
         return pd.DataFrame(columns=PREDICTION_COLUMNS)
 

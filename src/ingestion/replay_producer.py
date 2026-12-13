@@ -263,7 +263,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=0, help="Số tin tối đa (0 = đọc toàn bộ file)")
     parser.add_argument("--domain", default=None, help="Lọc/mặc định domain: esports, football, music")
     parser.add_argument("--topic", default=os.getenv("TOPIC_NAME") or "youtube-live-chat")
-    parser.add_argument("--bootstrap", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS") or "localhost:9092")
+    parser.add_argument("--bootstrap", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS") or "127.0.0.1:9092")
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--loop", action="store_true", help="Lặp lại liên tục cho đến khi Ctrl+C")
     args = parser.parse_args()

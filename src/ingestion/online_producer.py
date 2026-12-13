@@ -180,7 +180,7 @@ def main() -> None:
     parser.add_argument("--video-id", default=os.getenv("VIDEO_ID", "").strip())
     parser.add_argument("--domain", default=os.getenv("CHAT_DOMAIN", "esports"))
     parser.add_argument("--topic", default=os.getenv("TOPIC_NAME", "youtube-live-chat"))
-    parser.add_argument("--bootstrap", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"))
+    parser.add_argument("--bootstrap", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"))
     parser.add_argument("--run-id", default=None)
     args = parser.parse_args()
 

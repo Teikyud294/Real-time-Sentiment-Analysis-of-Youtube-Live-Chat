@@ -103,6 +103,17 @@ def test_postgres_config_from_env(tmp_path: Path) -> None:
     assert cfg.refresh_seconds == 8
 
 
+def test_resolve_connect_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(db.sys, "platform", "win32")
+    assert db._resolve_connect_host("localhost") == "127.0.0.1"
+    assert db._resolve_connect_host("LOCALHOST") == "127.0.0.1"
+    assert db._resolve_connect_host("postgres") == "postgres"
+    assert db._resolve_connect_host("10.0.0.5") == "10.0.0.5"
+
+    monkeypatch.setattr(db.sys, "platform", "linux")
+    assert db._resolve_connect_host("localhost") == "localhost"
+
+
 def test_analytics_helpers_and_nat_edge_cases() -> None:
     df = _sample_predictions_df()
 
