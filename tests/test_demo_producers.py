@@ -83,3 +83,107 @@ def test_replay_producer_load_csv_jsonl_and_payload(tmp_path: Path) -> None:
     only_football = replay_producer.load_messages(jsonl_path, default_domain="esports", domain_filter="sports")
     assert len(only_football) == 1
     assert only_football[0]["message"] == "Vào rồi"
+
+
+def test_online_producer_seektime_fast_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    created_calls: list[dict] = []
+    sent_records: list[dict] = []
+    used_modes: list[str] = []
+
+    class _FakeFuture:
+        def add_callback(self, fn):
+            fn(None)
+
+        def add_errback(self, fn):
+            pass
+
+    class _FakeProducer:
+        def send(self, topic, key=None, value=None):
+            sent_records.append({"topic": topic, "key": key, "value": value})
+            return _FakeFuture()
+
+        def flush(self):
+            pass
+
+        def close(self):
+            pass
+
+    class _FakeBatch:
+        def __init__(self, items):
+            self._items = items
+
+        @property
+        def items(self):
+            used_modes.append("items")
+            return self._items
+
+        def sync_items(self):
+            used_modes.append("sync_items")
+            return self._items
+
+    class _FakeChat:
+        def __init__(self, items):
+            self._items = items
+            self._alive = True
+
+        def is_alive(self):
+            return self._alive
+
+        def get(self):
+            self._alive = False
+            return _FakeBatch(self._items)
+
+        def terminate(self):
+            pass
+
+    sample_items = [
+        SimpleNamespace(
+            id="yt-1",
+            datetime="2026-11-01 19:00:00",
+            message="1S cố lên",
+            author=SimpleNamespace(name="UserA"),
+        )
+    ]
+
+    def _fake_create(video_id: str, seektime: int = -1):
+        created_calls.append({"video_id": video_id, "seektime": seektime})
+        return _FakeChat(sample_items)
+
+    monkeypatch.setattr(online_producer.pytchat, "create", _fake_create)
+    monkeypatch.setattr(online_producer.time, "sleep", lambda _: None)
+
+    with pytest.raises(ValueError):
+        online_producer.handle_online_stream(
+            _FakeProducer(),
+            "aFQnJc-TyNo",
+            "youtube-live-chat",
+            seektime=-2,
+        )
+
+    online_producer.handle_online_stream(
+        _FakeProducer(),
+        "aFQnJc-TyNo",
+        "youtube-live-chat",
+        domain="esport",
+        run_id="yt-sync",
+        seektime=2100,
+        fast=False,
+    )
+    assert created_calls[-1] == {"video_id": "aFQnJc-TyNo", "seektime": 2100}
+    assert used_modes[-1] == "sync_items"
+    assert sent_records[-1]["key"] == b"aFQnJc-TyNo"
+    assert sent_records[-1]["value"]["domain"] == "esports"
+    assert sent_records[-1]["value"]["run_id"] == "yt-sync"
+    assert datetime.fromisoformat(sent_records[-1]["value"]["produced_at"]).tzinfo is not None
+
+    online_producer.handle_online_stream(
+        _FakeProducer(),
+        "aFQnJc-TyNo",
+        "youtube-live-chat",
+        domain="esports",
+        run_id="yt-fast",
+        seektime=1500,
+        fast=True,
+    )
+    assert created_calls[-1] == {"video_id": "aFQnJc-TyNo", "seektime": 1500}
+    assert used_modes[-1] == "items"

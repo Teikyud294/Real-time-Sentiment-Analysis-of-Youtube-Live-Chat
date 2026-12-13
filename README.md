@@ -62,10 +62,12 @@ docker compose --profile streaming --profile database up -d --build
 .\.venv\Scripts\python.exe -m src.ingestion.replay_producer --rate 10 --loop
 ```
 
-- **Chế độ Live YouTube thật (khi có livestream đang mở):**
+- **Chế độ Live YouTube thật (livestream đang phát hoặc VOD có Live Chat Replay):**
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.ingestion.online_producer --video-id <YOUTUBE_VIDEO_ID> --domain esports
+# Với VOD cũ có đoạn chờ dài ở đầu (VD: aFQnJc-TyNo), tua tới giây 2100 và dùng --fast nếu muốn đẩy nhanh:
+.\.venv\Scripts\python.exe -m src.ingestion.online_producer --video-id aFQnJc-TyNo --domain esports --seektime 2100
 ```
 
 > `domain` bắt buộc thuộc một trong ba giá trị: `esports`, `football`, `music`.

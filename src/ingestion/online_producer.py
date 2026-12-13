@@ -76,15 +76,21 @@ def handle_online_stream(
     *,
     domain: str = "esports",
     run_id: str | None = None,
+    seektime: int = -1,
+    fast: bool = False,
 ) -> None:
+    if seektime < -1:
+        raise ValueError(f"seektime phải >= -1, nhận được: {seektime}")
     resolved_domain = normalize_domain(domain)
     resolved_run_id = run_id or f"live-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
     logger.info(
-        "START ONLINE STREAMING - Video ID: %s | Domain: %s | Run ID: %s | Topic: %s",
+        "START ONLINE STREAMING - Video ID: %s | Domain: %s | Run ID: %s | Topic: %s | Seektime: %s | Fast: %s",
         video_id,
         resolved_domain,
         resolved_run_id,
         topic,
+        seektime,
+        fast,
     )
 
     total_crawled = 0
@@ -108,10 +114,12 @@ def handle_online_stream(
     start_time = time.perf_counter()
 
     try:
-        chat = pytchat.create(video_id=video_id)
+        chat = pytchat.create(video_id=video_id, seektime=seektime)
 
         while chat.is_alive():
-            for item in chat.get().sync_items():
+            batch = chat.get()
+            items = batch.items if fast else batch.sync_items()
+            for item in items:
                 now_iso = datetime.now(timezone.utc).isoformat(timespec="microseconds")
                 record = LiveChatMessage.format_Message(
                     item,
@@ -165,6 +173,7 @@ def handle_online_stream(
     print(f"Video ID     : {video_id}")
     print(f"Domain       : {resolved_domain}")
     print(f"Run ID       : {resolved_run_id}")
+    print(f"Seektime     : {seektime}s (fast={fast})")
     print(f"Topic        : {topic}")
     print(f"Total crawled: {total_crawled}")
     print(f"Total sent   : {total_sent}")
@@ -182,6 +191,17 @@ def main() -> None:
     parser.add_argument("--topic", default=os.getenv("TOPIC_NAME", "youtube-live-chat"))
     parser.add_argument("--bootstrap", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"))
     parser.add_argument("--run-id", default=None)
+    parser.add_argument(
+        "--seektime",
+        type=int,
+        default=-1,
+        help="Tua VOD tới giây thứ N (mặc định -1 = từ đầu VOD / live hiện tại)",
+    )
+    parser.add_argument(
+        "--fast",
+        action="store_true",
+        help="Đẩy chat nhanh không chờ khoảng lặng theo timestamp gốc của buổi live",
+    )
     args = parser.parse_args()
 
     if not args.video_id:
@@ -190,6 +210,8 @@ def main() -> None:
         raise ValueError("Thiếu --topic hoặc biến môi trường TOPIC_NAME")
     if not args.bootstrap:
         raise ValueError("Thiếu --bootstrap hoặc biến môi trường KAFKA_BOOTSTRAP_SERVERS")
+    if args.seektime < -1:
+        raise ValueError("--seektime phải >= -1")
 
     domain = normalize_domain(args.domain)
     kafka_producer = create_producer(args.bootstrap)
@@ -199,6 +221,8 @@ def main() -> None:
         args.topic,
         domain=domain,
         run_id=args.run_id,
+        seektime=args.seektime,
+        fast=args.fast,
     )
 
 
