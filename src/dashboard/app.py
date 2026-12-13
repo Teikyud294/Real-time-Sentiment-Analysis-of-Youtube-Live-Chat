@@ -1,4 +1,4 @@
-"""Dashboard MVP (Phase 5) & Giám sát Streaming (Phase 6) cho YouTube Live Chat Sentiment."""
+"""Dashboard Cảm xúc Realtime & Giám sát Hệ thống (PostgreSQL) cho YouTube Live Chat."""
 
 from __future__ import annotations
 
@@ -15,12 +15,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from configs.setting import SENTIMENT_LABELS, load_settings
-from src.dashboard.mock_data import append_mock_batch, generate_mock_dataset
-from src.streaming.consumerMetrics import read_metrics, summarize_metrics
-from src.streaming.sink import read_parquet_messages
-
-DISPLAY_TZ = "Asia/Ho_Chi_Minh"
+from src.dashboard import db
 
 SENTIMENT_COLORS: dict[str, str] = {
     "positive": "#16a34a",
@@ -49,122 +44,35 @@ BUCKET_OPTIONS: dict[str, str] = {
     "5 phút": "5min",
 }
 
-
-def compute_sentiment_breakdown(df: pd.DataFrame) -> dict[str, float | int | None]:
-    """Tính tổng số tin nhắn, số lượng & tỷ lệ từng nhãn cảm xúc và độ trễ trung bình."""
-    total = int(len(df))
-    if total == 0:
-        return {
-            "total": 0,
-            "positive": 0,
-            "neutral": 0,
-            "negative": 0,
-            "positive_pct": 0.0,
-            "neutral_pct": 0.0,
-            "negative_pct": 0.0,
-            "avg_score": 0.0,
-            "avg_e2e_ms": None,
-        }
-
-    counts = df["sentiment_label"].str.lower().value_counts()
-    pos = int(counts.get("positive", 0))
-    neu = int(counts.get("neutral", 0))
-    neg = int(counts.get("negative", 0))
-
-    avg_score = float(pd.to_numeric(df["sentiment_score"], errors="coerce").dropna().mean() or 0.0)
-    e2e = pd.to_numeric(df["e2e_latency_ms"], errors="coerce").dropna()
-    avg_e2e = round(float(e2e.mean()), 1) if not e2e.empty else None
-
-    return {
-        "total": total,
-        "positive": pos,
-        "neutral": neu,
-        "negative": neg,
-        "positive_pct": round(pos / total * 100.0, 1),
-        "neutral_pct": round(neu / total * 100.0, 1),
-        "negative_pct": round(neg / total * 100.0, 1),
-        "avg_score": round(avg_score, 3),
-        "avg_e2e_ms": avg_e2e,
-    }
+QUERY_LIMIT_OPTIONS: tuple[int, ...] = (2000, 5000, 20000)
 
 
-def build_sentiment_timeseries(df: pd.DataFrame, freq: str = "1min") -> pd.DataFrame:
-    """Nhóm số lượng tin nhắn theo khung thời gian và nhãn sentiment."""
-    if df.empty or "timestamp" not in df.columns:
-        return pd.DataFrame(columns=["time_bucket", *SENTIMENT_LABELS, "total", "net_sentiment"])
-
-    working = df.dropna(subset=["timestamp"]).copy()
-    if working.empty:
-        return pd.DataFrame(columns=["time_bucket", *SENTIMENT_LABELS, "total", "net_sentiment"])
-
-    working["time_bucket"] = working["timestamp"].dt.tz_convert(DISPLAY_TZ).dt.floor(freq)
-    grouped = (
-        working.groupby(["time_bucket", "sentiment_label"])
-        .size()
-        .unstack(fill_value=0)
-    )
-    for label in SENTIMENT_LABELS:
-        if label not in grouped.columns:
-            grouped[label] = 0
-
-    grouped = grouped[list(SENTIMENT_LABELS)].sort_index()
-    grouped["total"] = grouped[list(SENTIMENT_LABELS)].sum(axis=1)
-    grouped["net_sentiment"] = (
-        (grouped["positive"] - grouped["negative"]) / grouped["total"].replace(0, 1)
-    ).round(3)
-    return grouped.reset_index()
+def _format_latest_time(df: pd.DataFrame) -> str:
+    for col_name in ("db_written_at", "processed_at", "kafka_timestamp"):
+        if col_name in df.columns:
+            series = pd.to_datetime(df[col_name], utc=True, errors="coerce").dropna()
+            if not series.empty:
+                latest = series.max()
+                if pd.notna(latest):
+                    return latest.tz_convert(db.DISPLAY_TZ).strftime("%H:%M:%S %d/%m/%Y")
+    return "N/A"
 
 
-def _render_sentiment_tab(
-    parquet_path: Path,
-    *,
-    selected_video: str | None,
-    selected_labels: list[str],
-    window_minutes: int | None,
-    bucket_freq: str,
-    keyword: str,
-    table_limit: int,
-) -> None:
-    df_all = read_parquet_messages(parquet_path)
-
-    if df_all.empty:
-        st.info(
-            f"Chưa có dữ liệu Parquet tại `{parquet_path}`.\n\n"
-            "Bạn có thể chạy Spark Streaming Consumer hoặc mở mục **Dữ liệu giả lập (Demo / Test)** "
-            "ở thanh bên trái và nhấn **Tạo bộ dữ liệu mẫu** để kiểm thử ngay."
-        )
+def _render_sentiment_tab(df: pd.DataFrame, *, bucket_freq: str, table_limit: int) -> None:
+    if df.empty:
+        st.warning("Chưa có tin nhắn phù hợp bộ lọc hiện tại trong PostgreSQL.")
         return
 
-    filtered = df_all.copy()
-    if selected_video:
-        filtered = filtered.loc[filtered["video_id"] == selected_video]
-    if selected_labels:
-        allowed = {lbl.lower() for lbl in selected_labels}
-        filtered = filtered.loc[filtered["sentiment_label"].str.lower().isin(allowed)]
-    if window_minutes is not None and not filtered["timestamp"].dropna().empty:
-        latest_ts = filtered["timestamp"].max()
-        cutoff = latest_ts - timedelta(minutes=window_minutes)
-        filtered = filtered.loc[filtered["timestamp"] >= cutoff]
-    if keyword.strip():
-        kw = keyword.strip()
-        mask = filtered["message"].fillna("").str.contains(kw, case=False, regex=False) | filtered[
-            "clean_message"
-        ].fillna("").str.contains(kw, case=False, regex=False)
-        filtered = filtered.loc[mask]
+    stats = db.compute_sentiment_breakdown(df)
+    models = sorted({str(m) for m in df["model_name"].dropna().tolist() if str(m).strip()})
+    domains = sorted({str(d) for d in df["domain"].dropna().tolist() if str(d).strip()})
+    latest_local = _format_latest_time(df)
 
-    if filtered.empty:
-        st.warning("Không có tin nhắn nào khớp bộ lọc hiện tại. Hãy nới rộng khoảng thời gian hoặc từ khóa.")
-        return
-
-    stats = compute_sentiment_breakdown(filtered)
-    models = sorted(filtered["model_name"].dropna().astype(str).unique().tolist())
-    latest_local = filtered["timestamp"].max().tz_convert(DISPLAY_TZ).strftime("%H:%M:%S %d/%m/%Y")
     st.caption(
-        f"Dữ liệu gần nhất: **{latest_local}** (UTC+7) · Model: **{', '.join(models) or 'N/A'}** · "
-        f"Đang hiển thị **{stats['total']:,}** / {len(df_all):,} tin nhắn"
+        f"Cập nhật gần nhất: **{latest_local}** (UTC+7) · Model: **{', '.join(models) or 'N/A'}** · "
+        f"Domain: **{', '.join(domains) or 'N/A'}** · Đang hiển thị **{stats['total']:,}** tin nhắn"
     )
 
-    # 1. KPI Row
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Tổng số tin nhắn", f"{stats['total']:,}")
     c2.metric("Positive", f"{stats['positive_pct']:.1f}%", f"{stats['positive']:,} tin")
@@ -173,15 +81,14 @@ def _render_sentiment_tab(
     c5.metric(
         "E2E Latency TB",
         f"{stats['avg_e2e_ms']:.0f} ms" if stats["avg_e2e_ms"] is not None else "N/A",
-        f"Conf TB: {stats['avg_score']:.2f}",
+        f"Conf TB: {stats['avg_confidence']:.2f}",
     )
 
-    # 2. Biểu đồ tỷ lệ sentiment & phân bố theo video
     left_col, right_col = st.columns([1, 1.3])
     with left_col:
         st.subheader("Tỷ lệ Sentiment")
         pie_df = pd.DataFrame([
-            {"Nhãn": SENTIMENT_DISPLAY[lbl], "label_key": lbl, "Số lượng": stats[lbl]}
+            {"Nhãn": SENTIMENT_DISPLAY[lbl], "Số lượng": stats[lbl]}
             for lbl in ("positive", "neutral", "negative")
         ])
         fig_pie = px.pie(
@@ -201,16 +108,14 @@ def _render_sentiment_tab(
         st.plotly_chart(fig_pie, width="stretch")
 
     with right_col:
-        st.subheader("Phân bố Sentiment theo Video")
-        by_video = (
-            filtered.groupby(["video_id", "sentiment_label"])
-            .size()
-            .reset_index(name="Số lượng")
-        )
-        by_video["Nhãn"] = by_video["sentiment_label"].map(SENTIMENT_DISPLAY)
+        group_col = "domain" if df["domain"].nunique() > 1 else "video_id"
+        group_title = "Domain" if group_col == "domain" else "Video ID"
+        st.subheader(f"Phân bố Sentiment theo {group_title}")
+        grouped = df.groupby([group_col, "sentiment"]).size().reset_index(name="Số lượng")
+        grouped["Nhãn"] = grouped["sentiment"].map(SENTIMENT_DISPLAY).fillna(grouped["sentiment"])
         fig_bar = px.bar(
-            by_video,
-            x="video_id",
+            grouped,
+            x=group_col,
             y="Số lượng",
             color="Nhãn",
             barmode="group",
@@ -219,14 +124,13 @@ def _render_sentiment_tab(
                 "Neutral": SENTIMENT_COLORS["neutral"],
                 "Negative": SENTIMENT_COLORS["negative"],
             },
-            labels={"video_id": "Video ID"},
+            labels={group_col: group_title},
         )
         fig_bar.update_layout(margin=dict(t=10, b=10, l=10, r=10), height=320)
         st.plotly_chart(fig_bar, width="stretch")
 
-    # 3. Biểu đồ cảm xúc theo thời gian
     st.subheader("Diễn biến Sentiment theo thời gian")
-    ts_df = build_sentiment_timeseries(filtered, freq=bucket_freq)
+    ts_df = db.build_sentiment_timeseries(df, freq=bucket_freq)
     if not ts_df.empty:
         fig_ts = go.Figure()
         for label in ("positive", "neutral", "negative"):
@@ -250,24 +154,26 @@ def _render_sentiment_tab(
         )
         st.plotly_chart(fig_ts, width="stretch")
 
-    # 4. Bảng tin nhắn gần nhất
     st.subheader(f"Tin nhắn gần nhất (tối đa {table_limit} dòng)")
-    recent = filtered.head(table_limit).copy()
-    recent["Thời gian"] = recent["timestamp"].dt.tz_convert(DISPLAY_TZ).dt.strftime("%H:%M:%S")
-    recent["Nhãn"] = recent["sentiment_label"].map(SENTIMENT_DISPLAY).fillna(recent["sentiment_label"])
+    recent = df.head(table_limit).copy()
+    event_ts = pd.to_datetime(recent["db_written_at"], utc=True, errors="coerce")
+    recent["Thời gian"] = event_ts.dt.tz_convert(db.DISPLAY_TZ).dt.strftime("%H:%M:%S").fillna("N/A")
+    recent["Nhãn"] = recent["sentiment"].map(SENTIMENT_DISPLAY).fillna(recent["sentiment"])
+
     display_cols = {
         "Thời gian": "Thời gian",
+        "domain": "Domain",
         "video_id": "Video ID",
-        "author": "Người gửi",
         "message": "Tin nhắn gốc",
         "clean_message": "Sau tiền xử lý",
         "Nhãn": "Sentiment",
-        "sentiment_score": "Độ tự tin",
+        "confidence": "Độ tự tin",
+        "model_name": "Model",
         "e2e_latency_ms": "E2E (ms)",
     }
     table_df = recent[list(display_cols.keys())].rename(columns=display_cols)
-    table_df["Độ tự tin"] = table_df["Độ tự tin"].round(3)
-    table_df["E2E (ms)"] = table_df["E2E (ms)"].round(1)
+    table_df["Độ tự tin"] = pd.to_numeric(table_df["Độ tự tin"], errors="coerce").round(3)
+    table_df["E2E (ms)"] = pd.to_numeric(table_df["E2E (ms)"], errors="coerce").round(1)
 
     st.dataframe(table_df, width="stretch", hide_index=True, height=380)
     st.download_button(
@@ -278,117 +184,107 @@ def _render_sentiment_tab(
     )
 
 
-def _render_monitoring_tab(metrics_dir: Path) -> None:
-    metrics_df = read_metrics(metrics_dir)
-    if metrics_df.empty:
-        st.info(
-            f"Chưa có dữ liệu monitoring tại `{metrics_dir}`.\n\n"
-            "Chạy `ConsumerMetricsLogger` trong Spark Streaming hoặc nhấn **Tạo bộ dữ liệu mẫu** "
-            "ở thanh bên trái để xem biểu đồ hiệu năng."
-        )
+def _render_monitoring_tab(df: pd.DataFrame, *, bucket_freq: str) -> None:
+    if df.empty:
+        st.info("Chưa có dữ liệu trong PostgreSQL để tính toán chỉ số giám sát.")
         return
 
-    run_ids = sorted(metrics_df["run_id"].dropna().astype(str).unique().tolist())
-    selected_run = st.selectbox("Chọn Run ID", options=["Tất cả", *run_ids], index=0)
-    view_df = metrics_df if selected_run == "Tất cả" else metrics_df.loc[metrics_df["run_id"] == selected_run]
-    summary = summarize_metrics(view_df)
+    summary = db.summarize_monitoring(df, bucket_freq=bucket_freq)
+    ts_df = db.build_monitoring_timeseries(df, freq=bucket_freq)
+    runs_df = db.build_run_summary_table(df)
 
-    # KPI vận hành
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Tổng Micro-batch", f"{summary['batches']:,}", f"{summary['total_messages']:,} tin")
+    m1.metric("Tổng tin đã lưu DB", f"{summary['total_messages']:,}", f"{summary['active_runs']} run_id")
     m2.metric(
         "Throughput TB",
-        f"{summary['mean_throughput_msg_s']:.1f} msg/s",
-        f"Đỉnh: {summary['peak_throughput_msg_s']:.1f} msg/s",
+        f"{summary['mean_throughput_msg_s']:.2f} msg/s",
+        f"Đỉnh: {summary['peak_throughput_msg_s']:.2f} msg/s",
     )
     m3.metric(
-        "Tỷ lệ tin lỗi",
-        f"{summary['error_rate_pct']:.2f}%",
-        f"{summary['invalid_messages']:,} lỗi",
-        delta_color="inverse",
+        "Kafka → Spark TB",
+        f"{summary['mean_kafka_to_spark_ms']:.1f} ms" if summary["mean_kafka_to_spark_ms"] is not None else "N/A",
     )
     m4.metric(
-        "Spark Latency TB",
-        f"{summary['mean_spark_processing_ms']:.1f} ms",
-        f"P95: {summary['p95_spark_processing_ms']:.1f} ms",
+        "Spark → DB TB",
+        f"{summary['mean_spark_to_db_ms']:.1f} ms" if summary["mean_spark_to_db_ms"] is not None else "N/A",
     )
     m5.metric(
         "E2E Latency TB",
-        f"{summary['mean_e2e_latency_ms']:.1f} ms" if summary["mean_e2e_latency_ms"] is not None else "N/A",
-        f"P95: {summary['p95_e2e_latency_ms']:.1f} ms" if summary["p95_e2e_latency_ms"] is not None else "",
+        f"{summary['mean_e2e_ms']:.1f} ms" if summary["mean_e2e_ms"] is not None else "N/A",
+        f"P95: {summary['p95_e2e_ms']:.1f} ms" if summary["p95_e2e_ms"] is not None else "",
     )
 
-    col_a, col_b = st.columns(2)
-    with col_a:
-        st.subheader("Throughput & Tin hợp lệ / lỗi theo Batch")
-        fig_tp = go.Figure()
-        fig_tp.add_trace(
-            go.Bar(x=view_df["batch_id"], y=view_df["valid_count"], name="Hợp lệ", marker_color="#3b82f6", opacity=0.65)
-        )
-        fig_tp.add_trace(
-            go.Bar(x=view_df["batch_id"], y=view_df["invalid_count"], name="Lỗi", marker_color="#ef4444", opacity=0.8)
-        )
-        fig_tp.add_trace(
-            go.Scatter(
-                x=view_df["batch_id"],
-                y=view_df["throughput_msg_s"],
-                name="Throughput (msg/s)",
-                mode="lines+markers",
-                yaxis="y2",
-                line=dict(color="#0f766e", width=2.4),
-            )
-        )
-        fig_tp.update_layout(
-            barmode="stack",
-            xaxis_title="Batch ID",
-            yaxis=dict(title="Số tin nhắn"),
-            yaxis2=dict(title="Throughput (msg/s)", overlaying="y", side="right"),
-            hovermode="x unified",
-            margin=dict(t=15, b=15, l=15, r=15),
-            height=340,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        )
-        st.plotly_chart(fig_tp, width="stretch")
-
-    with col_b:
-        st.subheader("Độ trễ xử lý: Kafka / Spark / End-to-End (ms)")
-        fig_lat = go.Figure()
-        series_specs = [
-            ("kafka_latency_mean_ms", "Kafka TB (ms)", "#f59e0b"),
-            ("spark_processing_ms", "Spark Batch (ms)", "#2563eb"),
-            ("e2e_latency_mean_ms", "E2E TB (ms)", "#10b981"),
-            ("e2e_latency_p95_ms", "E2E P95 (ms)", "#dc2626"),
-        ]
-        for col_name, title, color in series_specs:
-            if col_name in view_df.columns and view_df[col_name].notna().any():
-                fig_lat.add_trace(
-                    go.Scatter(
-                        x=view_df["batch_id"],
-                        y=view_df[col_name],
-                        mode="lines+markers",
-                        name=title,
-                        line=dict(color=color, width=2),
-                    )
+    if not ts_df.empty:
+        col_a, col_b = st.columns(2)
+        with col_a:
+            st.subheader("Lưu lượng & Throughput theo thời gian")
+            fig_tp = go.Figure()
+            fig_tp.add_trace(
+                go.Bar(
+                    x=ts_df["time_bucket"],
+                    y=ts_df["messages"],
+                    name="Số tin nhắn",
+                    marker_color="#3b82f6",
+                    opacity=0.65,
                 )
-        fig_lat.update_layout(
-            xaxis_title="Batch ID",
-            yaxis_title="Độ trễ (ms)",
-            hovermode="x unified",
-            margin=dict(t=15, b=15, l=15, r=15),
-            height=340,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        )
-        st.plotly_chart(fig_lat, width="stretch")
+            )
+            fig_tp.add_trace(
+                go.Scatter(
+                    x=ts_df["time_bucket"],
+                    y=ts_df["throughput_msg_s"],
+                    name="Throughput (msg/s)",
+                    mode="lines+markers",
+                    yaxis="y2",
+                    line=dict(color="#0f766e", width=2.4),
+                )
+            )
+            fig_tp.update_layout(
+                xaxis_title="Thời gian (UTC+7)",
+                yaxis=dict(title="Số tin nhắn / bucket"),
+                yaxis2=dict(title="Throughput (msg/s)", overlaying="y", side="right"),
+                hovermode="x unified",
+                margin=dict(t=15, b=15, l=15, r=15),
+                height=340,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            )
+            st.plotly_chart(fig_tp, width="stretch")
 
-    st.subheader("Log chi tiết từng Micro-batch")
-    log_df = view_df.sort_values(["recorded_at", "batch_id"], ascending=[False, False]).copy()
-    if "recorded_at" in log_df.columns:
-        log_df["recorded_at"] = log_df["recorded_at"].dt.tz_convert(DISPLAY_TZ).dt.strftime("%Y-%m-%d %H:%M:%S")
-    st.dataframe(log_df, width="stretch", hide_index=True, height=300)
+        with col_b:
+            st.subheader("Độ trễ các chặng: Kafka → Spark → DB → E2E (ms)")
+            fig_lat = go.Figure()
+            series_specs = [
+                ("kafka_to_spark_mean_ms", "Kafka → Spark TB (ms)", "#f59e0b"),
+                ("spark_to_db_mean_ms", "Spark → DB TB (ms)", "#2563eb"),
+                ("e2e_mean_ms", "E2E TB (ms)", "#10b981"),
+                ("e2e_p95_ms", "E2E P95 (ms)", "#dc2626"),
+            ]
+            for col_name, title, color in series_specs:
+                if col_name in ts_df.columns and ts_df[col_name].notna().any():
+                    fig_lat.add_trace(
+                        go.Scatter(
+                            x=ts_df["time_bucket"],
+                            y=ts_df[col_name],
+                            mode="lines+markers",
+                            name=title,
+                            line=dict(color=color, width=2),
+                        )
+                    )
+            fig_lat.update_layout(
+                xaxis_title="Thời gian (UTC+7)",
+                yaxis_title="Độ trễ (ms)",
+                hovermode="x unified",
+                margin=dict(t=15, b=15, l=15, r=15),
+                height=340,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            )
+            st.plotly_chart(fig_lat, width="stretch")
+
+    st.subheader("Tổng hợp theo Run ID & Model")
+    st.dataframe(runs_df, width="stretch", hide_index=True, height=260)
     st.download_button(
-        label="Xuất metrics phục vụ báo cáo Phase 7 (.csv)",
-        data=log_df.to_csv(index=False).encode("utf-8-sig"),
-        file_name=f"consumer_metrics_export_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.csv",
+        label="Xuất tổng hợp giám sát (.csv)",
+        data=runs_df.to_csv(index=False).encode("utf-8-sig"),
+        file_name=f"postgres_monitoring_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.csv",
         mime="text/csv",
     )
 
@@ -400,17 +296,27 @@ def main() -> None:
         layout="wide",
     )
 
-    settings = load_settings()
+    cfg = db.PostgresConfig.from_env()
 
     st.title("📊 YouTube Live Chat — Real-Time Sentiment Dashboard")
-    st.caption("Tầng lưu trữ: Apache Parquet (Hive-partitioned) · Spark Structured Streaming & Monitoring")
+    st.caption("Nguồn dữ liệu: PostgreSQL (`sentiment_predictions`) · Kafka → Spark Structured Streaming → PostgreSQL")
+
+    conn_ok, conn_detail = db.check_connection(cfg)
+    options = db.fetch_filter_options(cfg) if conn_ok else {
+        "run_ids": [],
+        "domains": list(db.VALID_DOMAINS),
+        "video_ids": [],
+        "model_names": [],
+        "table_ready": False,
+        "error": conn_detail,
+    }
 
     with st.sidebar:
-        st.header("Cấu hình nguồn dữ liệu")
-        parquet_input = st.text_input("Thư mục Parquet", value=str(settings.output_parquet_path))
-        metrics_input = st.text_input("Thư mục Metrics", value=str(settings.metrics_dir))
-        parquet_path = Path(parquet_input)
-        metrics_path = Path(metrics_input)
+        st.header("Kết nối PostgreSQL")
+        if conn_ok:
+            st.success(conn_detail)
+        else:
+            st.error(conn_detail)
 
         col_btn, col_auto = st.columns([1, 1.2])
         if col_btn.button("Làm mới", width="stretch"):
@@ -420,70 +326,81 @@ def main() -> None:
             "Chu kỳ làm mới (giây)",
             min_value=3,
             max_value=30,
-            value=min(30, max(3, settings.dashboard_refresh_seconds)),
+            value=min(30, max(3, cfg.refresh_seconds)),
             disabled=not auto_refresh,
         )
 
         st.divider()
         st.header("Bộ lọc hiển thị")
-        preview_df = read_parquet_messages(parquet_path)
-        video_options = ["Tất cả"] + (
-            sorted(preview_df["video_id"].dropna().astype(str).unique().tolist())
-            if not preview_df.empty
-            else []
+
+        run_choices = ["Tất cả", *options["run_ids"]]
+        run_choice = st.selectbox("Run ID", options=run_choices, index=0)
+        selected_run = None if run_choice == "Tất cả" else run_choice
+
+        domain_options = options["domains"] or list(db.VALID_DOMAINS)
+        selected_domains = st.multiselect(
+            "Domain",
+            options=domain_options,
+            default=domain_options,
         )
-        video_choice = st.selectbox("Video ID", options=video_options, index=0)
+
+        video_choices = ["Tất cả", *options["video_ids"]]
+        video_choice = st.selectbox("Video ID", options=video_choices, index=0)
         selected_video = None if video_choice == "Tất cả" else video_choice
 
-        selected_labels = st.multiselect(
+        selected_sentiments = st.multiselect(
             "Nhãn Sentiment",
-            options=list(SENTIMENT_LABELS),
-            default=list(SENTIMENT_LABELS),
+            options=list(db.SENTIMENT_LABELS),
+            default=list(db.SENTIMENT_LABELS),
             format_func=lambda x: SENTIMENT_DISPLAY[x],
         )
+
         window_label = st.selectbox("Khung thời gian", options=list(TIME_WINDOWS.keys()), index=4)
-        bucket_label = st.selectbox("Độ phân giải biểu đồ", options=list(BUCKET_OPTIONS.keys()), index=2)
+        bucket_label = st.selectbox("Độ phân giải biểu đồ", options=list(BUCKET_OPTIONS.keys()), index=1)
         keyword = st.text_input("Tìm kiếm từ khóa", placeholder="VD: vô địch, lag, 1S...")
         table_limit = st.slider("Số dòng tin nhắn gần nhất", min_value=20, max_value=300, value=50, step=10)
+        query_limit = st.selectbox("Giới hạn truy vấn DB", options=list(QUERY_LIMIT_OPTIONS), index=1)
 
-        st.divider()
-        with st.expander("Dữ liệu giả lập (Demo / Test)", expanded=preview_df.empty):
-            st.write("Dùng để kiểm thử Dashboard độc lập trước khi nối Kafka/Spark.")
-            if st.button("Tạo bộ dữ liệu mẫu (600 tin)", width="stretch"):
-                res = generate_mock_dataset(
-                    parquet_path,
-                    metrics_path,
-                    num_batches=20,
-                    messages_per_batch=30,
-                    reset=True,
-                )
-                st.success(f"Đã tạo {res['messages']} tin ({res['batches']} batches).")
-                st.rerun()
-            if st.button("Thêm 1 micro-batch (+30 tin)", width="stretch"):
-                res = append_mock_batch(parquet_path, metrics_path, batch_size=30)
-                st.success(f"Đã thêm batch #{res['batch_id']} (+{res['messages']} tin).")
-                st.rerun()
+    if not conn_ok:
+        st.info(
+            "Dashboard chưa kết nối được tới PostgreSQL.\n\n"
+            "Hãy kiểm tra Docker (`docker compose up -d kafka postgres`), file `.env`, và chạy "
+            "`spark-sentiment` + `postgres-consumer` theo hướng dẫn trong `README.md`."
+        )
+        return
+
+    if not options["table_ready"]:
+        st.info(
+            f"Đã kết nối PostgreSQL tại `{cfg.host}:{cfg.port}/{cfg.dbname}`, nhưng chưa có bảng "
+            f"`{cfg.schema}.sentiment_predictions`.\n\n"
+            "Hãy khởi động `postgres-consumer` (`docker compose --profile database up -d`) và đẩy tin nhắn từ Producer."
+        )
+        return
 
     run_every = timedelta(seconds=refresh_sec) if auto_refresh else None
 
     @st.fragment(run_every=run_every)
     def _live_body() -> None:
+        df = db.fetch_predictions(
+            cfg,
+            run_id=selected_run,
+            domains=selected_domains,
+            video_id=selected_video,
+            sentiments=selected_sentiments,
+            window_minutes=TIME_WINDOWS[window_label],
+            keyword=keyword,
+            limit=query_limit,
+        )
+        bucket_freq = BUCKET_OPTIONS[bucket_label]
+
         tab_sentiment, tab_monitoring = st.tabs([
-            "💬 Cảm xúc Realtime (MVP)",
+            "💬 Cảm xúc Realtime",
             "📈 Giám sát Hệ thống (Monitoring)",
         ])
         with tab_sentiment:
-            _render_sentiment_tab(
-                parquet_path,
-                selected_video=selected_video,
-                selected_labels=selected_labels,
-                window_minutes=TIME_WINDOWS[window_label],
-                bucket_freq=BUCKET_OPTIONS[bucket_label],
-                keyword=keyword,
-                table_limit=table_limit,
-            )
+            _render_sentiment_tab(df, bucket_freq=bucket_freq, table_limit=table_limit)
         with tab_monitoring:
-            _render_monitoring_tab(metrics_path)
+            _render_monitoring_tab(df, bucket_freq=bucket_freq)
 
     _live_body()
 
