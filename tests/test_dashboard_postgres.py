@@ -178,6 +178,7 @@ def test_dashboard_apptest_states(monkeypatch: pytest.MonkeyPatch) -> None:
     at_ok = AppTest.from_file("src/dashboard/app.py", default_timeout=20)
     at_ok.run()
     assert not at_ok.exception
+    assert len(at_ok.warning) == 0
     assert len(at_ok.metric) >= 10
 
     # (b) Bảng rỗng

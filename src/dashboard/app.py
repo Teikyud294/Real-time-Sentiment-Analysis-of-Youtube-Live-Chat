@@ -105,7 +105,7 @@ def _render_sentiment_tab(df: pd.DataFrame, *, bucket_freq: str, table_limit: in
         )
         fig_pie.update_traces(textposition="inside", textinfo="percent+label")
         fig_pie.update_layout(margin=dict(t=10, b=10, l=10, r=10), showlegend=True, height=320)
-        st.plotly_chart(fig_pie, width="stretch")
+        st.plotly_chart(fig_pie)
 
     with right_col:
         group_col = "domain" if df["domain"].nunique() > 1 else "video_id"
@@ -127,7 +127,7 @@ def _render_sentiment_tab(df: pd.DataFrame, *, bucket_freq: str, table_limit: in
             labels={group_col: group_title},
         )
         fig_bar.update_layout(margin=dict(t=10, b=10, l=10, r=10), height=320)
-        st.plotly_chart(fig_bar, width="stretch")
+        st.plotly_chart(fig_bar)
 
     st.subheader("Diễn biến Sentiment theo thời gian")
     ts_df = db.build_sentiment_timeseries(df, freq=bucket_freq)
@@ -152,7 +152,7 @@ def _render_sentiment_tab(df: pd.DataFrame, *, bucket_freq: str, table_limit: in
             height=350,
             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
         )
-        st.plotly_chart(fig_ts, width="stretch")
+        st.plotly_chart(fig_ts)
 
     st.subheader(f"Tin nhắn gần nhất (tối đa {table_limit} dòng)")
     recent = df.head(table_limit).copy()
@@ -247,7 +247,7 @@ def _render_monitoring_tab(df: pd.DataFrame, *, bucket_freq: str) -> None:
                 height=340,
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             )
-            st.plotly_chart(fig_tp, width="stretch")
+            st.plotly_chart(fig_tp)
 
         with col_b:
             st.subheader("Độ trễ các chặng: Kafka → Spark → DB → E2E (ms)")
@@ -277,7 +277,7 @@ def _render_monitoring_tab(df: pd.DataFrame, *, bucket_freq: str) -> None:
                 height=340,
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             )
-            st.plotly_chart(fig_lat, width="stretch")
+            st.plotly_chart(fig_lat)
 
     st.subheader("Tổng hợp theo Run ID & Model")
     st.dataframe(runs_df, width="stretch", hide_index=True, height=260)
