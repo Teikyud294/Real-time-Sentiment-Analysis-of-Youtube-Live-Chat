@@ -39,16 +39,31 @@ class LiveChatMessage:
 
 
     @classmethod
-    def format_Message(cls, item: Any, video_id: str) -> Dict[str, Any]:
+    def format_Message(
+        cls,
+        item: Any,
+        video_id: str,
+        *,
+        domain: str | None = None,
+        run_id: str | None = None,
+        produced_at: str | None = None,
+    ) -> Dict[str, Any]:
         record = cls(
             message_id=str(item.id),
             video_id=str(video_id),
             author=str(getattr(getattr(item, "author", None), "name", "Unknown") or "Unknown"),
             message=cls.extract_rawText(item),
             timestamp=str(item.datetime),
-            collected_at=datetime.now(timezone.utc).isoformat(),
+            collected_at=datetime.now(timezone.utc).isoformat(timespec="microseconds"),
         )
-        return record.to_dict()
+        payload = record.to_dict()
+        if domain is not None:
+            payload["domain"] = domain
+        if run_id is not None:
+            payload["run_id"] = run_id
+        if produced_at is not None:
+            payload["produced_at"] = produced_at
+        return payload
 
 
 
