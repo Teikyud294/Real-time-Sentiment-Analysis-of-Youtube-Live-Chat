@@ -25,6 +25,8 @@ Copy-Item .env.example .env
 
 ## 3. Chạy Demo End-to-End (Kafka + Spark + PostgreSQL + Dashboard)
 
+> Hướng dẫn chi tiết, 3 kịch bản trình bày (CSV Replay / YouTube VOD Replay / YouTube Live) và cách reset dữ liệu xem tại [`docs/DEMO_GUIDE.md`](docs/DEMO_GUIDE.md).
+
 ### Bước 1: Build image Spark và khởi động Kafka + PostgreSQL
 
 ```powershell
